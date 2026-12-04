@@ -1,4 +1,4 @@
-// Invented demo data shaped like the AT GTFS v3 + realtime responses.
+// Invented test data shaped like the AT GTFS v3 + realtime responses.
 // Stop names, codes, routes and times are all made up. Coordinates sit
 // around central Auckland so "Nearby" has something to show.
 const STOPS = [

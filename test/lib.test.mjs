@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../web/lib.js';
-import { mock } from '../proxy/mock.mjs';
+import { mock } from './mock.mjs';
 
 const stops = mock('/gtfs/v3/stops').data.map(L.normaliseStop);
 const routes = new Map(mock('/gtfs/v3/routes').data.map(L.normaliseRoute).map(r => [r.id, r]));

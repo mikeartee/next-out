@@ -13,7 +13,7 @@ import {
 
   const DAY = 864e5;
   const state = {
-    apiBase: store.get('at.apiBase', '/api'),
+    key: store.get('at.key', ''), // AT subscription key, kept only on this device
     places: [],
     placeByKey: new Map(),
     routes: new Map(),
@@ -25,8 +25,13 @@ import {
     boards: new Map(), // key -> { rows, at, error }
   };
 
+  const AT_API = 'https://api.at.govt.nz';
+
   async function api(path) {
-    const res = await fetch(state.apiBase.replace(/\/$/, '') + path, { headers: { Accept: 'application/json' } });
+    const used = state.key;
+    const res = await fetch(AT_API + path, { headers: { Accept: 'application/json', 'Ocp-Apim-Subscription-Key': used } });
+    // Ignore a rejection for a key that has since been replaced
+    if ((res.status === 401 || res.status === 403) && used === state.key) { askForKey('AT didn\'t accept that key. Paste a current one from your AT developer profile.'); throw new Error('Key not accepted'); }
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} on ${path.split('?')[0]}`);
     return res.json();
   }
@@ -144,6 +149,7 @@ import {
   const dist = p => nearest([p], state.pos.lat, state.pos.lon, { maxM: Infinity })[0].dist;
 
   function render() {
+    if (!state.key) return;
     document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === state.view));
     $('#modes').hidden = state.view !== 'nearby';
     $('#searchbar').hidden = state.view !== 'search';
@@ -195,15 +201,36 @@ import {
   });
   window.addEventListener('hashchange', () => { state.view = location.hash.slice(1) || 'nearby'; render(); });
   $('#q').addEventListener('input', render);
-  $('#settings').addEventListener('submit', async e => {
-    e.preventDefault();
-    state.apiBase = $('#apiBase').value.trim() || '/api';
-    store.set('at.apiBase', state.apiBase);
-    localStorage.removeItem('at.stops'); localStorage.removeItem('at.routes');
-    $('#cfg').open = false;
+  // ---------- key ----------
+  function askForKey(msg) {
+    $('#keymsg').textContent = msg || '';
+    $('#keygate').hidden = false;
+    $('#app').hidden = true;
+    $('#modes').hidden = $('#searchbar').hidden = true;
+    $('nav').hidden = true;
+  }
+  async function saveKey(value) {
+    state.key = value.trim();
+    store.set('at.key', state.key);
+    $('#keygate').hidden = true;
+    $('#app').hidden = false;
+    $('nav').hidden = false;
+    render();
     await boot();
+  }
+  $('#keyform').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('#keyin').value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(v)) { $('#keymsg').textContent = 'That doesn\'t look like an AT key: it should be 32 letters and numbers.'; return; }
+    $('#keyin').value = '';
+    saveKey(v);
   });
-  $('#apiBase').value = state.apiBase;
+  $('#forget').addEventListener('click', () => {
+    try { localStorage.removeItem('at.key'); localStorage.removeItem('at.apiBase'); } catch {}
+    state.key = '';
+    $('#cfg').open = false;
+    askForKey('Key removed from this device.');
+  });
 
   // live refresh every 30 s while visible
   // Only calls the API while the app is on screen. Locked phone, other app or
@@ -216,11 +243,11 @@ import {
 
   async function boot() {
     try { await loadStatic(); render(); }
-    catch (e) { status(`Can't reach the AT API through ${state.apiBase} (${e.message}). Check the proxy in Settings.`, 'err'); }
+    catch (e) { if (state.key) status(`Can't reach Auckland Transport right now (${e.message}).`, 'err'); }
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  render();
-  boot();
+  try { localStorage.removeItem('at.apiBase'); } catch {}
   locate();
+  if (state.key) { render(); boot(); } else askForKey();
 }

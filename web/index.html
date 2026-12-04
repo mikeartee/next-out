@@ -75,20 +75,34 @@ main{max-width:720px;margin:0 auto;padding:12px}
 .map{display:inline-block;margin-top:10px;color:var(--bus);font-weight:600}
 details#cfg{margin:20px 0;color:var(--muted);font-size:14px}
 details#cfg summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
-#settings{display:flex;gap:8px;flex-wrap:wrap}
-#apiBase{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
-#settings button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--navy);color:#fff}
+#forget{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.gate{background:var(--card);border-radius:14px;padding:20px}
+.gate h2{margin:0 0 8px;font-size:22px}
+#keyform{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#keyin{flex:1;font:inherit;font-size:16px;min-height:48px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#keyform button{min-height:48px;padding:0 20px;border:0;border-radius:10px;background:var(--navy);color:#fff;font-weight:600;cursor:pointer}
+.msg{color:var(--err);min-height:1.4em;margin:8px 0 0}.hint{color:var(--muted);font-size:14px}.hint a{color:var(--bus)}
 </style>
 <main>
-  <section id="list" aria-live="polite"></section>
-  <details id="cfg">
-    <summary>Settings</summary>
-    <form id="settings">
-      <input id="apiBase" aria-label="API proxy URL" placeholder="/api or your Lambda URL">
+  <section id="keygate" class="gate" hidden>
+    <h2>One-time setup</h2>
+    <p>Paste your Auckland Transport API key. It's saved on this device only and never leaves it except to talk to AT.</p>
+    <form id="keyform">
+      <input id="keyin" type="password" inputmode="text" autocomplete="off" spellcheck="false" aria-label="AT API key" placeholder="32-character key">
       <button type="submit">Save</button>
     </form>
-    <p>Data: Auckland Transport (CC BY 4.0). Times marked "timetable" have no live tracking yet; "live" times include any running delay.</p>
-  </details>
+    <p id="keymsg" class="msg" role="alert"></p>
+    <p class="hint">No key yet? Sign up free at <a href="https://dev-portal.at.govt.nz/products">dev-portal.at.govt.nz</a>, subscribe to Public Transport Dev, then copy the primary key from your Profile.</p>
+  </section>
+  <div id="app">
+    <section id="list" aria-live="polite"></section>
+    <details id="cfg">
+      <summary>Settings</summary>
+      <p>Your AT key is stored on this device.</p>
+      <button id="forget" type="button">Remove key from this device</button>
+      <p>Data: Auckland Transport (CC BY 4.0). "Live" times include any running delay; "timetable" means the vehicle isn't tracked yet.</p>
+    </details>
+  </div>
 </main>
 
 <style>
