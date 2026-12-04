@@ -1,11 +1,11 @@
 # Next Out
 
-![Next Out showing train departures on demo data](docs/screenshot.png)
+![Next Out showing live train departures at Waitemata](docs/screenshot.png)
 
 A phone-first web app for Auckland public transport: finds the stops and stations nearest you by GPS, shows the next departures with live delays, and keeps favourite stops one tap away.
 
 - **Nearby**: stops within 1.5 km, sorted by distance, filterable to trains, buses or ferries. Train platforms are grouped under their station.
-- **Departures**: next 8 services across the coming two hours, timetable merged with AT realtime trip updates (live dot, minutes late/early, cancellations struck through). Refreshes every 30 seconds while open.
+- **Departures**: next 8 services, with times corrected by AT's live tracking (green dot) or straight from the timetable where a vehicle isn't tracked yet. Cancellations are struck through. Refreshes every 30 seconds, and only while the app is on screen.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
 - **Walk there**: opens walking directions to the stop.
@@ -48,13 +48,9 @@ Register at https://dev-portal.at.govt.nz, subscribe to the GTFS and Realtime pr
 2. **Site**: upload the `web/` folder to S3 + CloudFront (or Amplify Hosting). Any HTTPS static host works.
 3. Open the site, go to **Settings**, paste the Function URL, Save. It's remembered on that device. To skip this step, change the default `'/api'` in `web/app.js` to the Function URL before uploading.
 
-## Verify against the live API
+## Tested against the live API
 
-Built against AT's GTFS v3 (JSON:API) and realtime legacy JSON shapes. The parsers accept the common variants (stop_time_update as object or array, `response.entity` or bare `entity`), but run with a real key once and check:
-
-- `stoptrips` returns `departure_time`, `trip_id`, `route_id`, `trip_headsign`. If it already includes `route_short_name`, that's used directly.
-- `filter[start_hour]` returns that hour's trips (the app asks for this hour and next).
-- The stops list is about 7,000 records; it's cached on-device for 24 hours.
+Checked with a real key on 4 Dec 2026: about 7,000 stops (bus interchanges and train stations group their platforms), departures from `stoptrips` (one call returns roughly three hours from `start_hour`), and live delays from `tripupdates`. Stop mode comes from AT's `vehicle_type` field. The stops list is cached on the device for 24 hours.
 
 ## Files
 

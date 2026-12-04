@@ -61,14 +61,14 @@ import {
 
   async function fetchBoard(place) {
     const now = aucklandNow();
-    const hours = [now.hour, (now.hour + 1) % 24];
+    // One call per stop: AT returns roughly three hours of trips from start_hour onward
     const ids = place.stopIds.slice(0, 6);
     const lists = await Promise.all(
-      ids.flatMap(id => hours.map(h =>
-        api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${h}`)
+      ids.map(id =>
+        api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${now.hour}`)
           .then(j => (j.data || []).map(r => normaliseStopTrip(r, id)).map(t => ({ ...t, platform: t.platform || state.platformOf?.get(id) || '' })))
           .catch(() => [])
-      ))
+      )
     );
     const trips = lists.flat();
     let rtMap = new Map();
@@ -98,14 +98,14 @@ import {
     const b = state.boards.get(key);
     if (!b) return '<p class="muted">Loading departures…</p>';
     if (b.error) return `<p class="err">Couldn't load departures (${esc(b.error)}).</p>`;
-    if (!b.rows.length) return '<p class="muted">No departures in the next two hours.</p>';
+    if (!b.rows.length) return '<p class="muted">No departures in the next few hours.</p>';
     return `<ol class="board">${b.rows.map(r => `
       <li class="${r.cancelled ? 'cx' : ''}">
         <span class="bullet m-${esc(r.mode)}" ${r.color ? `style="--rc:${esc(r.color)}"` : ''}>${esc(r.route)}</span>
         <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}</span>
         <span class="when">
           ${r.cancelled ? '<b>Cancelled</b>' : `<b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>`}
-          <small>${r.live ? `<i class="live" aria-label="Live"></i>${r.delay > 60 ? Math.round(r.delay / 60) + ' min late' : r.delay < -60 ? Math.round(-r.delay / 60) + ' min early' : 'on time'}` : 'sched'} · ${fmtClock(r.expSec)}</small>
+          <small>${r.live ? '<i class="live" aria-label="Live"></i>live' : 'timetable'} · ${fmtClock(r.expSec)}</small>
         </span>
       </li>`).join('')}</ol>
       <p class="stamp">Updated ${new Date(b.at).toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' })}</p>`;

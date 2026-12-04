@@ -57,3 +57,34 @@ test('aucklandNow returns NZ local date', () => {
   const n = L.aucklandNow(new Date('2026-12-04T01:50:00Z'));
   assert.equal(n.date, '2026-12-04'); assert.equal(n.hour, 14);
 });
+
+// Shapes captured from the live AT API (Dec 2026)
+test('live shapes: vehicle_type, interchange grouping, child search', () => {
+  const raw = [
+    { type: 'stop', id: '11814-x', attributes: { location_type: 1, stop_code: '11814', stop_id: '11814-x', stop_lat: -36.84393, stop_lon: 174.76853, stop_name: 'Britomart', vehicle_type: 3 } },
+    { type: 'stop', id: '1338-x', attributes: { location_type: 0, parent_station: '11814-x', platform_code: 'A', stop_code: '1338', stop_id: '1338-x', stop_lat: -36.84393, stop_lon: 174.76853, stop_name: 'Commerce Street/Quay Street', vehicle_type: 3 } },
+    { type: 'stop', id: '100-x', attributes: { location_type: 1, stop_code: '100', stop_id: '100-x', stop_lat: -36.97766, stop_lon: 174.84925, stop_name: 'Papatoetoe Train Station', vehicle_type: 2 } },
+    { type: 'stop', id: '101-x', attributes: { location_type: 0, parent_station: '100-x', platform_code: '1', stop_code: '101', stop_id: '101-x', stop_lat: -36.9776, stop_lon: 174.8492, stop_name: 'Papatoetoe Train Station 1', vehicle_type: 2 } },
+  ];
+  const pl = L.buildPlaces(raw.map(L.normaliseStop));
+  assert.equal(pl.length, 2);
+  const brit = pl.find(p => p.key === '11814-x');
+  assert.equal(brit.mode, 'bus'); assert.equal(brit.code, '11814');
+  assert.equal(pl.find(p => p.key === '100-x').mode, 'train');
+  assert.equal(L.searchPlaces(pl, '1338')[0].key, '11814-x');
+  assert.equal(L.searchPlaces(pl, 'commerce')[0].key, '11814-x');
+});
+
+test('live shapes: headsign and realtime delay', () => {
+  const st = L.normaliseStopTrip({ attributes: { arrival_time: '19:01:40', departure_time: '19:01:40', route_id: '923-202', stop_headsign: 'NORTHCOTE', stop_id: '7036-x', stop_sequence: 5, trip_headsign: 'Britomart (Lower Albert St) To Albany Station', trip_id: 't2' } });
+  assert.equal(st.headsign, 'Albany Station');
+  assert.equal(L.cleanHeadsign(undefined, 'ALBANY STN'), 'Albany Stn');
+  const rt = L.parseTripUpdates({ status: 'OK', response: { entity: [{ id: 't2', trip_update: { trip: { trip_id: 't2', schedule_relationship: 0 }, stop_time_update: { stop_sequence: 4, departure: { delay: 86 }, stop_id: 'other', schedule_relationship: 0 }, delay: 154 } }] } });
+  assert.equal(L.delayFor(rt.get('t2'), 5, '7036-x').delay, 86);
+});
+
+test('train headsigns lose platform codes, bus vias stay', () => {
+  assert.equal(L.cleanHeadsign('Pukekohe 3 Via NKT 4, PPK 1'), 'Pukekohe');
+  assert.equal(L.cleanHeadsign('Manukau 1 Via Waitemata 1'), 'Manukau');
+  assert.equal(L.cleanHeadsign('Beach Haven Wharf Via Customs St'), 'Beach Haven Wharf Via Customs St');
+});

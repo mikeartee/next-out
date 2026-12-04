@@ -12,6 +12,10 @@ export function modeFromRouteType(t) {
 
 // Stops carry no mode in GTFS, so infer from structure and name.
 export function modeFromStop(stop) {
+  // AT stops carry vehicle_type (2 train, 4 ferry, 3/712 bus); fall back to the name
+  if (stop.vt === 2) return MODES.TRAIN;
+  if (stop.vt === 4) return MODES.FERRY;
+  if (stop.vt === 3 || stop.vt === 712) return MODES.BUS;
   const name = (stop.name || '').toLowerCase();
   if (/train station/.test(name)) return MODES.TRAIN;
   if (/ferry|wharf|pier|terminal/.test(name) && !/bus/.test(name)) return MODES.FERRY;
@@ -38,6 +42,7 @@ export function normaliseStop(res) {
     type: Number(a.location_type || 0),
     parent: a.parent_station ? String(a.parent_station) : '',
     platform: a.platform_code || '',
+    vt: a.vehicle_type != null ? Number(a.vehicle_type) : null,
   };
 }
 
@@ -72,9 +77,13 @@ export function buildPlaces(stops) {
         lon: base.lon,
         mode: modeFromStop(base),
         stopIds: [],
+        alt: [], // child stop names and codes, so search finds them
       });
     }
-    places.get(key).stopIds.push(s.id);
+    const pl = places.get(key);
+    pl.stopIds.push(s.id);
+    if (parent) pl.alt.push(s.name.toLowerCase(), s.code);
+    if (parent && !pl.code) pl.code = parent.code;
   }
   return [...places.values()];
 }
@@ -92,7 +101,7 @@ export function searchPlaces(places, q, limit = 20) {
   const t = q.trim().toLowerCase();
   if (!t) return [];
   return places
-    .filter(p => p.name.toLowerCase().includes(t) || p.code === t)
+    .filter(p => p.name.toLowerCase().includes(t) || p.code === t || (p.alt || []).some(a => a === t || (a.length > 5 && a.includes(t))))
     .sort((a, b) => (a.code === t ? -1 : 0) - (b.code === t ? -1 : 0) || a.name.localeCompare(b.name))
     .slice(0, limit);
 }
@@ -119,6 +128,19 @@ export function gtfsTimeToSec(t) {
   return h * 3600 + m * 60 + (s || 0);
 }
 
+// AT headsigns read "Britomart (Lower Albert St) To Albany Station"; keep the destination
+export function cleanHeadsign(trip, stop) {
+  if (trip) {
+    const parts = String(trip).split(/ to /i);
+    let d = parts[parts.length - 1].trim();
+    // Train headsigns carry platform codes: "Pukekohe 3 Via NKT 4, PPK 1" -> "Pukekohe"
+    if (/\bvia\b.*\d/i.test(d)) d = d.replace(/\s+via\s+.*$/i, '');
+    return d.replace(/\s+\d+$/, '');
+  }
+  if (stop) return String(stop).toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  return '';
+}
+
 // Normalise a stoptrip resource
 export function normaliseStopTrip(res, stopId) {
   const a = res.attributes || res;
@@ -126,7 +148,7 @@ export function normaliseStopTrip(res, stopId) {
     tripId: String(a.trip_id),
     routeId: a.route_id ? String(a.route_id) : '',
     routeShort: a.route_short_name || '',
-    headsign: a.trip_headsign || '',
+    headsign: cleanHeadsign(a.trip_headsign, a.stop_headsign),
     stopId: String(a.stop_id || stopId),
     stopSeq: a.stop_sequence != null ? Number(a.stop_sequence) : null,
     schedSec: gtfsTimeToSec(a.departure_time || a.arrival_time),
