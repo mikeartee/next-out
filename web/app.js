@@ -206,7 +206,13 @@ import {
   $('#apiBase').value = state.apiBase;
 
   // live refresh every 30 s while visible
+  // Only calls the API while the app is on screen. Locked phone, other app or
+  // background tab = no calls. Coming back refreshes at once if the data is stale.
   setInterval(() => { if (!document.hidden) state.open.forEach(refreshBoard); }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    state.open.forEach(k => { if (Date.now() - (state.boards.get(k)?.at || 0) > 30000) refreshBoard(k); });
+  });
 
   async function boot() {
     try { await loadStatic(); render(); }
