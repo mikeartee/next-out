@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a3a66">
+<title>Next Out</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+/* VOICE: a stop flag you can read at a glance from the kerb
+   IDEA: the platform departure board and the bus stop flag
+   PICTURE: route bullets in line colours, minutes huge on the right
+   COLOUR: harbour navy field, white boards, rail-line colours as accents
+   LAYOUT: one column, thumb-reach tabs at the bottom */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef2f6,#08121c);--card:light-dark(#fff,#112233);--ink:light-dark(#0b1a28,#e8eef4);
+  --muted:light-dark(#5a6b7b,#93a4b5);--line:light-dark(#d9e1e8,#21364a);--navy:#0a3a66;
+  --train:#f5b400;--bus:#0e6fbf;--ferry:#00897b;--live:#16a34a;--err:#b42318}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
+.top h1{margin:0;font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:#b9cde0;font-size:14px;min-height:20px}
+.top p[data-kind=warn]{color:#ffd166}.top p[data-kind=err]{color:#ffb4a8}
+#modes,#searchbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+#modes button{min-height:40px;padding:0 16px;border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
+#modes button[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
+#q{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:0}
+</style>
+<header class="top">
+  <h1>Next out</h1>
+  <p id="status" role="status"></p>
+  <div id="modes" role="group" aria-label="Filter by mode">
+    <button data-mode="all">All</button><button data-mode="train">Trains</button>
+    <button data-mode="bus">Buses</button><button data-mode="ferry">Ferries</button>
+  </div>
+  <div id="searchbar" hidden><input id="q" type="search" placeholder="Stop name or number" autocomplete="off" aria-label="Search stops"></div>
+</header>
+
+<style>
+main{max-width:720px;margin:0 auto;padding:12px}
+.empty{color:var(--muted);text-align:center;padding:40px 16px}
+.place{background:var(--card);border-radius:14px;margin-bottom:10px;box-shadow:0 1px 0 var(--line)}
+.place header{display:flex;align-items:center}
+.row{flex:1;display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;padding:14px;cursor:pointer;min-height:64px}
+.glyph{flex:none;width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--bus)}
+.glyph.m-train{background:var(--train);color:#1a1200}.glyph.m-ferry{background:var(--ferry)}
+.nm strong{display:block;font-weight:600}.nm small{color:var(--muted);font-size:13px}
+.star{flex:none;width:52px;height:52px;border:0;background:none;font-size:24px;color:var(--train);cursor:pointer}
+.dep{padding:0 14px 14px;border-top:1px solid var(--line)}
+.board{list-style:none;margin:0;padding:0}
+.board li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.board li.cx{opacity:.55}.board li.cx .dest{text-decoration:line-through}
+.bullet{min-width:48px;padding:4px 8px;border-radius:6px;text-align:center;font-weight:800;color:#fff;background:var(--rc,var(--bus));white-space:nowrap}
+.bullet.m-train{background:var(--rc,var(--train));color:#111}.bullet.m-ferry{background:var(--rc,var(--ferry))}
+.dest small{color:var(--muted)}
+.when{text-align:right;white-space:nowrap}.when b{display:block;font-size:20px;line-height:1.1}
+.when small{color:var(--muted);font-size:13px}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:5px;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.muted,.stamp{color:var(--muted);font-size:14px}.err{color:var(--err)}
+.map{display:inline-block;margin-top:10px;color:var(--bus);font-weight:600}
+details#cfg{margin:20px 0;color:var(--muted);font-size:14px}
+details#cfg summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+#settings{display:flex;gap:8px;flex-wrap:wrap}
+#apiBase{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+#settings button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--navy);color:#fff}
+</style>
+<main>
+  <section id="list" aria-live="polite"></section>
+  <details id="cfg">
+    <summary>Settings</summary>
+    <form id="settings">
+      <input id="apiBase" aria-label="API proxy URL" placeholder="/api or your Lambda URL">
+      <button type="submit">Save</button>
+    </form>
+    <p>Data: Auckland Transport (CC BY 4.0). Times marked "sched" are timetable only.</p>
+  </details>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{min-height:60px;border:0;background:none;font-weight:600;color:var(--muted);cursor:pointer}
+nav button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--navy)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--train);outline-offset:2px}
+</style>
+<nav aria-label="Views">
+  <button data-view="nearby">Nearby</button>
+  <button data-view="favs">Favourites</button>
+  <button data-view="search">Search</button>
+</nav>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

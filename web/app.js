@@ -1,0 +1,220 @@
+import {
+  buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
+  parseTripUpdates, buildBoard, aucklandNow, fmtDist, fmtClock,
+} from './lib.js';
+
+{
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota or private mode */ } },
+  };
+
+  const DAY = 864e5;
+  const state = {
+    apiBase: store.get('at.apiBase', '/api'),
+    places: [],
+    placeByKey: new Map(),
+    routes: new Map(),
+    favs: store.get('at.favs', []), // array of place keys
+    view: location.hash.slice(1) || 'nearby',
+    mode: store.get('at.mode', 'all'),
+    pos: null,
+    open: new Set(),
+    boards: new Map(), // key -> { rows, at, error }
+  };
+
+  async function api(path) {
+    const res = await fetch(state.apiBase.replace(/\/$/, '') + path, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText} on ${path.split('?')[0]}`);
+    return res.json();
+  }
+
+  async function cached(key, path, map) {
+    const hit = store.get(key);
+    if (hit && Date.now() - hit.at < DAY) return hit.data;
+    const json = await api(path);
+    const data = (json.data || []).map(map);
+    store.set(key, { at: Date.now(), data });
+    return data;
+  }
+
+  function status(msg, kind = '') {
+    const el = $('#status');
+    el.textContent = msg || '';
+    el.dataset.kind = kind;
+  }
+
+  async function loadStatic() {
+    status('Loading stops and routes…');
+    const [stops, routes] = await Promise.all([
+      cached('at.stops', '/gtfs/v3/stops', normaliseStop),
+      cached('at.routes', '/gtfs/v3/routes', normaliseRoute),
+    ]);
+    state.places = buildPlaces(stops);
+    state.placeByKey = new Map(state.places.map(p => [p.key, p]));
+    state.routes = new Map(routes.map(r => [r.id, r]));
+    state.platformOf = new Map(stops.map(s => [s.id, s.platform]));
+    status('');
+  }
+
+  async function fetchBoard(place) {
+    const now = aucklandNow();
+    const hours = [now.hour, (now.hour + 1) % 24];
+    const ids = place.stopIds.slice(0, 6);
+    const lists = await Promise.all(
+      ids.flatMap(id => hours.map(h =>
+        api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${h}`)
+          .then(j => (j.data || []).map(r => normaliseStopTrip(r, id)).map(t => ({ ...t, platform: t.platform || state.platformOf?.get(id) || '' })))
+          .catch(() => [])
+      ))
+    );
+    const trips = lists.flat();
+    let rtMap = new Map();
+    const tripIds = [...new Set(trips.map(t => t.tripId))].slice(0, 60);
+    if (tripIds.length) {
+      try { rtMap = parseTripUpdates(await api(`/realtime/legacy/tripupdates?tripid=${tripIds.map(encodeURIComponent).join(',')}`)); }
+      catch { /* fall back to timetable */ }
+    }
+    return buildBoard(trips, rtMap, state.routes, aucklandNow().secOfDay);
+  }
+
+  async function refreshBoard(key) {
+    const place = state.placeByKey.get(key);
+    if (!place) return;
+    try {
+      state.boards.set(key, { rows: await fetchBoard(place), at: Date.now() });
+    } catch (e) {
+      state.boards.set(key, { rows: [], at: Date.now(), error: e.message });
+    }
+    renderBoard(key);
+  }
+
+  // ---------- rendering ----------
+  const MODE_LABEL = { train: 'Train', bus: 'Bus', ferry: 'Ferry' };
+
+  function boardHTML(key) {
+    const b = state.boards.get(key);
+    if (!b) return '<p class="muted">Loading departures…</p>';
+    if (b.error) return `<p class="err">Couldn't load departures (${esc(b.error)}).</p>`;
+    if (!b.rows.length) return '<p class="muted">No departures in the next two hours.</p>';
+    return `<ol class="board">${b.rows.map(r => `
+      <li class="${r.cancelled ? 'cx' : ''}">
+        <span class="bullet m-${esc(r.mode)}" ${r.color ? `style="--rc:${esc(r.color)}"` : ''}>${esc(r.route)}</span>
+        <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}</span>
+        <span class="when">
+          ${r.cancelled ? '<b>Cancelled</b>' : `<b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>`}
+          <small>${r.live ? `<i class="live" aria-label="Live"></i>${r.delay > 60 ? Math.round(r.delay / 60) + ' min late' : r.delay < -60 ? Math.round(-r.delay / 60) + ' min early' : 'on time'}` : 'sched'} · ${fmtClock(r.expSec)}</small>
+        </span>
+      </li>`).join('')}</ol>
+      <p class="stamp">Updated ${new Date(b.at).toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' })}</p>`;
+  }
+
+  function placeHTML(p) {
+    const fav = state.favs.includes(p.key);
+    const isOpen = state.open.has(p.key);
+    return `<article class="place" data-key="${esc(p.key)}">
+      <header>
+        <button class="row" data-act="toggle" aria-expanded="${isOpen}">
+          <span class="glyph m-${esc(p.mode)}" aria-hidden="true">${p.mode === 'train' ? 'T' : p.mode === 'ferry' ? 'F' : 'B'}</span>
+          <span class="nm"><strong>${esc(p.name)}</strong>
+            <small>${esc(MODE_LABEL[p.mode])}${p.code ? ' · Stop ' + esc(p.code) : ''}${p.dist != null ? ' · ' + fmtDist(p.dist) : ''}</small></span>
+        </button>
+        <button class="star" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites">${fav ? '★' : '☆'}</button>
+      </header>
+      <div class="dep" ${isOpen ? '' : 'hidden'}>${isOpen ? boardHTML(p.key) : ''}
+        <a class="map" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking">Walk there</a>
+      </div>
+    </article>`;
+  }
+
+  function renderBoard(key) {
+    const el = document.querySelector(`.place[data-key="${CSS.escape(key)}"] .dep`);
+    if (el && state.open.has(key)) el.innerHTML = boardHTML(key) + el.querySelector('.map').outerHTML;
+  }
+
+  function list() {
+    if (state.view === 'favs') return state.favs.map(k => state.placeByKey.get(k)).filter(Boolean)
+      .map(p => state.pos ? { ...p, dist: dist(p) } : p);
+    if (state.view === 'search') return searchPlaces(state.places, $('#q').value).map(p => state.pos ? { ...p, dist: dist(p) } : p);
+    if (!state.pos) return [];
+    return nearest(state.places, state.pos.lat, state.pos.lon, { mode: state.mode });
+  }
+  const dist = p => nearest([p], state.pos.lat, state.pos.lon, { maxM: Infinity })[0].dist;
+
+  function render() {
+    document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === state.view));
+    $('#modes').hidden = state.view !== 'nearby';
+    $('#searchbar').hidden = state.view !== 'search';
+    document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
+    const items = list();
+    let empty = '';
+    if (!items.length) {
+      if (state.view === 'favs') empty = 'No favourites yet. Tap the star on any stop to keep it here.';
+      else if (state.view === 'search') empty = $('#q').value ? 'No stops match.' : 'Search by stop name or the 4 to 5 digit stop number on the sign.';
+      else if (!state.pos) empty = 'Waiting for your location…';
+      else empty = 'No stops within 1.5 km.';
+    }
+    $('#list').innerHTML = empty ? `<p class="empty">${esc(empty)}</p>` : items.map(placeHTML).join('');
+  }
+
+  // ---------- location ----------
+  function locate() {
+    if (!('geolocation' in navigator)) { status('This browser has no location access. Use Search instead.', 'warn'); return; }
+    status('Finding you…');
+    navigator.geolocation.watchPosition(
+      p => {
+        const first = !state.pos;
+        state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+        status(`Located to within ${Math.round(p.coords.accuracy)} m`);
+        if (first || state.view === 'nearby') render();
+      },
+      e => status(e.code === 1 ? 'Location blocked. Allow it in browser settings, or use Search.' : 'Could not get a location fix.', 'warn'),
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+    );
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.view) { location.hash = btn.dataset.view; return; }
+    if (btn.dataset.mode) { state.mode = btn.dataset.mode; store.set('at.mode', state.mode); render(); return; }
+    const key = btn.closest('.place')?.dataset.key;
+    if (btn.dataset.act === 'toggle' && key) {
+      state.open.has(key) ? state.open.delete(key) : state.open.add(key);
+      render();
+      if (state.open.has(key)) refreshBoard(key);
+    }
+    if (btn.dataset.act === 'fav' && key) {
+      state.favs = state.favs.includes(key) ? state.favs.filter(k => k !== key) : [...state.favs, key];
+      store.set('at.favs', state.favs);
+      render();
+    }
+  });
+  window.addEventListener('hashchange', () => { state.view = location.hash.slice(1) || 'nearby'; render(); });
+  $('#q').addEventListener('input', render);
+  $('#settings').addEventListener('submit', async e => {
+    e.preventDefault();
+    state.apiBase = $('#apiBase').value.trim() || '/api';
+    store.set('at.apiBase', state.apiBase);
+    localStorage.removeItem('at.stops'); localStorage.removeItem('at.routes');
+    $('#cfg').open = false;
+    await boot();
+  });
+  $('#apiBase').value = state.apiBase;
+
+  // live refresh every 30 s while visible
+  setInterval(() => { if (!document.hidden) state.open.forEach(refreshBoard); }, 30000);
+
+  async function boot() {
+    try { await loadStatic(); render(); }
+    catch (e) { status(`Can't reach the AT API through ${state.apiBase} (${e.message}). Check the proxy in Settings.`, 'err'); }
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  render();
+  boot();
+  locate();
+}
