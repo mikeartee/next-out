@@ -33,7 +33,7 @@ button{font:inherit;color:inherit}
 
 <style>
 .top{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
-.top h1{margin:0 0 0 -6px;line-height:0}.top h1 img{height:52px;width:auto;max-width:100%}
+.top h1{margin:0 0 0 -6px;line-height:0}.top h1 img{height:52px;width:auto;max-width:100%}.top h1 a{display:inline-block;border-radius:8px}
 .top p{margin:4px 0 0;color:#b9cde0;font-size:14px;min-height:20px}
 .top p[data-kind=warn]{color:#ffd166}.top p[data-kind=err]{color:#ffb4a8}
 #modes,#searchbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -42,7 +42,7 @@ button{font:inherit;color:inherit}
 #q{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:0}
 </style>
 <header class="top">
-  <h1><img src="logo.svg" alt="Next out" width="778" height="137"></h1>
+  <h1><a id="home" href="#nearby" aria-label="Next out: back to nearby stops"><img src="logo.svg" alt="" width="778" height="137"></a></h1>
   <p id="status" role="status"></p>
   <div id="modes" role="group" aria-label="Filter by mode">
     <button data-mode="all">All</button><button data-mode="train">Trains</button>

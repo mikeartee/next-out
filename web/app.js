@@ -199,6 +199,13 @@ import {
       render();
     }
   });
+  // Logo works as a home button: back to Nearby, scrolled to the top
+  $('#home').addEventListener('click', e => {
+    e.preventDefault();
+    if (location.hash !== '#nearby') location.hash = 'nearby';
+    else { state.view = 'nearby'; render(); }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   window.addEventListener('hashchange', () => { state.view = location.hash.slice(1) || 'nearby'; render(); });
   $('#q').addEventListener('input', render);
   // ---------- key ----------
