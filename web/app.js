@@ -105,11 +105,11 @@ import {
     if (b.error) return `<p class="err">Couldn't load departures (${esc(b.error)}).</p>`;
     if (!b.rows.length) return '<p class="muted">No departures in the next few hours.</p>';
     return `<ol class="board">${b.rows.map(r => `
-      <li class="${r.cancelled ? 'cx' : ''}">
+      <li>
         <span class="bullet m-${esc(r.mode)}" ${r.color ? `style="--rc:${esc(r.color)}"` : ''}>${esc(r.route)}</span>
         <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}</span>
         <span class="when">
-          ${r.cancelled ? '<b>Cancelled</b>' : `<b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>`}
+          <b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>
           <small>${r.live ? '<i class="live" aria-label="Live"></i>live' : 'timetable'} · ${fmtClock(r.expSec)}</small>
         </span>
       </li>`).join('')}</ol>

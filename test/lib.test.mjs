@@ -44,6 +44,10 @@ test('board merges realtime, drops past, flags cancelled', () => {
   assert.ok(board.some(r => r.live) && board.some(r => !r.live));
   assert.ok(board.some(r => r.delay === 120));
   assert.equal(board.find(r => r.route === 'IN').mode, 'bus');
+  const cancelledId = [...rt].find(([, v]) => v.cancelled)?.[0];
+  assert.ok(cancelledId, 'mock has a cancelled trip');
+  assert.ok(!board.some(r => r.tripId === cancelledId), 'cancelled trips are hidden');
+  assert.equal(L.buildBoard(trips, rt, routes, now).length, 3, 'default shows the next three');
 });
 
 test('realtime parser accepts array stop_time_update and bare entity', () => {

@@ -5,7 +5,7 @@
 A phone-first web app for Auckland public transport: finds the stops and stations nearest you by GPS, shows the next departures with live tracking, and keeps favourite stops one tap away.
 
 - **Nearby**: stops within 1.5 km, sorted by distance, filterable to trains, buses or ferries. Train platforms and bus interchange stops are grouped under their station.
-- **Departures**: next 8 services, with times corrected by AT's live tracking (green dot) or straight from the timetable where a vehicle isn't tracked yet. Cancellations are struck through. Refreshes every 30 seconds, and only while the app is on screen.
+- **Departures**: the next 3 services from the stop, with times corrected by AT's live tracking (green dot) or straight from the timetable where a vehicle isn't tracked yet. Cancelled services are left out. Refreshes every 30 seconds, and only while the app is on screen.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
 - **Walk there**: opens walking directions to the stop.

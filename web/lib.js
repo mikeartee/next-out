@@ -196,7 +196,8 @@ export function delayFor(rt, stopSeq, stopId) {
 }
 
 // Merge scheduled departures with realtime, drop past ones, sort by expected time
-export function buildBoard(trips, rtMap, routes, nowSec, { limit = 8, graceSec = 60 } = {}) {
+// Cancelled services are left out entirely.
+export function buildBoard(trips, rtMap, routes, nowSec, { limit = 3, graceSec = 60 } = {}) {
   const seen = new Set();
   const rows = [];
   for (const t of trips) {
@@ -205,6 +206,7 @@ export function buildBoard(trips, rtMap, routes, nowSec, { limit = 8, graceSec =
     seen.add(k);
     const route = routes.get(t.routeId);
     const rt = delayFor(rtMap.get(t.tripId), t.stopSeq, t.stopId);
+    if (rt?.cancelled || rtMap.get(t.tripId)?.cancelled) continue;
     const expSec = t.schedSec + (rt?.delay || 0);
     if (expSec < nowSec - graceSec) continue;
     rows.push({
@@ -214,7 +216,6 @@ export function buildBoard(trips, rtMap, routes, nowSec, { limit = 8, graceSec =
       color: route?.color || '',
       live: rt != null,
       delay: rt?.delay ?? 0,
-      cancelled: Boolean(rt?.cancelled || rtMap.get(t.tripId)?.cancelled),
       expSec,
       minsAway: Math.max(0, Math.round((expSec - nowSec) / 60)),
     });
