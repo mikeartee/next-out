@@ -41,10 +41,12 @@ for (yy, x0, x1e, th, col) in [
 
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S}" role="img" aria-label="NEXT OUT">
   <rect width="{S}" height="{S}" fill="{NAVY}"/>
+  <g transform="translate(256 256) scale(0.74) translate(-273.5 -261)">
   <g transform="translate(256 256) skewX(-12) translate(-256 -256)">
     {''.join(streaks)}
     {word(d1, x1, y1)}
     {word(d2, x2, y2)}
+  </g>
   </g>
 </svg>
 '''
