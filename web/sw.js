@@ -1,5 +1,5 @@
 // App-shell cache only. API calls always go to the network.
-const CACHE = 'nextout-v2';
+const CACHE = 'nextout-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -9,7 +9,8 @@ self.addEventListener('activate', e => e.waitUntil(
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
+  // Always ask GitHub for the latest copy (skips the browser's 10-minute cache); fall back offline
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     const copy = r.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return r;

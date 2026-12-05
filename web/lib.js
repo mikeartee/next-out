@@ -170,7 +170,8 @@ export function parseTripUpdates(json) {
       seq: u.stop_sequence != null ? Number(u.stop_sequence) : null,
       stopId: u.stop_id ? String(u.stop_id) : '',
       delay: Number(u.departure?.delay ?? u.arrival?.delay ?? NaN),
-      cancelled: u.schedule_relationship === 3 || u.schedule_relationship === 'SKIPPED',
+      // GTFS-RT: a stop marked SKIPPED (1) means the vehicle won't stop there
+      cancelled: u.schedule_relationship === 1 || u.schedule_relationship === 'SKIPPED',
     }));
     out.set(String(tu.trip.trip_id), {
       delay: Number(tu.delay ?? NaN),
@@ -186,7 +187,8 @@ export function parseTripUpdates(json) {
 export function delayFor(rt, stopSeq, stopId) {
   if (!rt) return null;
   const exact = rt.updates.find(u => (stopId && u.stopId === stopId) || (stopSeq != null && u.seq === stopSeq));
-  if (exact && Number.isFinite(exact.delay)) return { delay: exact.delay, cancelled: exact.cancelled };
+  if (exact?.cancelled) return { delay: 0, cancelled: true };
+  if (exact && Number.isFinite(exact.delay)) return { delay: exact.delay, cancelled: false };
   const before = rt.updates
     .filter(u => u.seq != null && stopSeq != null && u.seq <= stopSeq && Number.isFinite(u.delay))
     .sort((a, b) => b.seq - a.seq)[0];

@@ -92,3 +92,16 @@ test('train headsigns lose platform codes, bus vias stay', () => {
   assert.equal(L.cleanHeadsign('Manukau 1 Via Waitemata 1'), 'Manukau');
   assert.equal(L.cleanHeadsign('Beach Haven Wharf Via Customs St'), 'Beach Haven Wharf Via Customs St');
 });
+
+test('trips that skip this stop or are cancelled never show', () => {
+  const trips = [
+    { tripId: 'ok', routeId: '', stopId: 's', stopSeq: 5, schedSec: 1000, routeShort: '1' },
+    { tripId: 'skip', routeId: '', stopId: 's', stopSeq: 5, schedSec: 1100, routeShort: '2' },
+    { tripId: 'cx', routeId: '', stopId: 's', stopSeq: 5, schedSec: 1200, routeShort: '3' },
+  ];
+  const rt = L.parseTripUpdates({ response: { entity: [
+    { trip_update: { trip: { trip_id: 'skip' }, stop_time_update: { stop_sequence: 5, stop_id: 's', schedule_relationship: 1 } } },
+    { trip_update: { trip: { trip_id: 'cx', schedule_relationship: 3 } } },
+  ] } });
+  assert.deepEqual(L.buildBoard(trips, rt, new Map(), 900).map(r => r.tripId), ['ok']);
+});
