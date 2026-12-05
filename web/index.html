@@ -54,6 +54,16 @@ button{font:inherit;color:inherit}
 <style>
 main{max-width:720px;margin:0 auto;padding:12px}
 .empty{color:var(--muted);text-align:center;padding:40px 16px}
+.scan{display:grid;justify-items:center;gap:14px;padding:40px 16px;color:var(--muted)}
+.scan p{margin:0;font-weight:600}
+.radar{position:relative;width:180px;height:180px;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle,transparent 29%,var(--line) 30%,transparent 31%,transparent 62%,var(--line) 63%,transparent 64%),var(--card);box-shadow:inset 0 0 0 2px var(--line)}
+.radar span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(245,180,0,0) 0deg,rgba(245,180,0,0) 290deg,rgba(245,180,0,.55) 360deg);animation:sweep 2.2s linear infinite}
+.radar b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--bus);box-shadow:0 0 0 3px var(--card);z-index:1}
+.radar i{position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--bus);opacity:0;animation:ping 2.2s ease-out infinite}
+.radar i:nth-child(2){animation-delay:.73s}.radar i:nth-child(3){animation-delay:1.46s}
+@keyframes sweep{to{transform:rotate(360deg)}}
+@keyframes ping{0%{width:14px;height:14px;opacity:.9}100%{width:176px;height:176px;opacity:0}}
 .place{background:var(--card);border-radius:14px;margin-bottom:10px;box-shadow:0 1px 0 var(--line)}
 .place header{display:flex;align-items:center}
 .row{flex:1;display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;padding:14px;cursor:pointer;min-height:64px}

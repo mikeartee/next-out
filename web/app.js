@@ -155,28 +155,43 @@ import {
     $('#searchbar').hidden = state.view !== 'search';
     document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
     const items = list();
-    let empty = '';
+    let empty = '', scan = '';
     if (!items.length) {
       if (state.view === 'favs') empty = 'No favourites yet. Tap the star on any stop to keep it here.';
       else if (state.view === 'search') empty = $('#q').value ? 'No stops match.' : 'Search by stop name or the 4 to 5 digit stop number on the sign.';
-      else if (!state.pos) empty = 'Waiting for your location…';
+      else if (state.locError) empty = state.locError;
+      else if (!state.pos) scan = 'Finding you…';
+      else if (!state.places.length) scan = 'Loading stops near you…';
       else empty = 'No stops within 1.5 km.';
     }
-    $('#list').innerHTML = empty ? `<p class="empty">${esc(empty)}</p>` : items.map(placeHTML).join('');
+    $('#list').innerHTML = scan ? scannerHTML(scan)
+      : empty ? `<p class="empty">${esc(empty)}</p>` : items.map(placeHTML).join('');
+  }
+
+  // Radar sweep shown in the list while waiting for a GPS fix or the stops list
+  function scannerHTML(label) {
+    return `<div class="scan" role="status">
+      <div class="radar" aria-hidden="true"><i></i><i></i><i></i><b></b><span></span></div>
+      <p>${esc(label)}</p></div>`;
   }
 
   // ---------- location ----------
   function locate() {
     if (!('geolocation' in navigator)) { status('This browser has no location access. Use Search instead.', 'warn'); return; }
-    status('Finding you…');
     navigator.geolocation.watchPosition(
       p => {
         const first = !state.pos;
+        state.locError = '';
         state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
         status(`Located to within ${Math.round(p.coords.accuracy)} m`);
         if (first || state.view === 'nearby') render();
       },
-      e => status(e.code === 1 ? 'Location blocked. Allow it in browser settings, or use Search.' : 'Could not get a location fix.', 'warn'),
+      e => {
+        if (state.pos) return; // keep the last good fix
+        state.locError = e.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings, or use Search.' : 'Couldn\'t get a GPS fix. Try again outside, or use Search.';
+        status('');
+        render();
+      },
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
     );
   }
