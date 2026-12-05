@@ -59,6 +59,8 @@ test/lib.test.mjs   unit tests, including real AT response shapes
 test/mock.mjs       invented data in AT response shapes, for tests
 dev-server.mjs      local static server
 .github/workflows/pages.yml   test and publish to GitHub Pages
+tools/logo/         scripts that build web/logo.svg and the app icons from Archivo Black
+                    (get the font with: npm pack @fontsource/archivo-black)
 ```
 
 Data: Auckland Transport, CC BY 4.0.
