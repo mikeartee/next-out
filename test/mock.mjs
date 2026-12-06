@@ -67,5 +67,10 @@ export function mock(path, search) {
       id, trip_update: { trip: { trip_id: id, schedule_relationship: i === 7 ? 3 : 0 },
         stop_time_update: { stop_sequence: 4, departure: { delay: [0, 120, -60, 300, 45][i % 5] } }, delay: [0, 120, -60, 300, 45][i % 5] } })) } };
   }
+  if (path === '/realtime/legacy/vehiclelocations') {
+    const ids = (q.get('tripid') || '').split(',').filter(Boolean);
+    return { status: 'OK', response: { entity: ids.map((id, i) => ({ id: 'v' + i,
+      vehicle: { trip: { trip_id: id }, position: {}, occupancy_status: [1, 2, 3, 5][i % 4] } })) } };
+  }
   return null;
 }
