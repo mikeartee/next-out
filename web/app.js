@@ -1,6 +1,6 @@
 import {
   buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
-  parseTripUpdates, buildBoard, parseOccupancy, occupancyInfo, aucklandNow, fmtDist, fmtClock,
+  parseTripUpdates, buildBoard, parseOccupancy, occupancyInfo, topDestinations, aucklandNow, fmtDist, fmtClock,
 } from './lib.js';
 
 {
@@ -23,6 +23,8 @@ import {
     pos: null,
     open: new Set(),
     boards: new Map(), // key -> { rows, at, error }
+    dests: store.get('at.dests', {}), // place key -> { at, list }: where its services go, cached a day
+    destsLoading: new Set(),
   };
 
   const AT_API = 'https://api.at.govt.nz';
@@ -76,6 +78,7 @@ import {
       )
     );
     const trips = lists.flat();
+    saveDests(place.key, topDestinations(trips));
     let rtMap = new Map();
     const tripIds = [...new Set(trips.map(t => t.tripId))].slice(0, 60);
     if (tripIds.length) {
@@ -115,7 +118,7 @@ import {
     return `<ol class="board">${b.rows.map(r => `
       <li>
         <span class="bullet m-${esc(r.mode)}" ${r.color ? `style="--rc:${esc(r.color)}"` : ''}>${esc(r.route)}</span>
-        <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}${r.occ ? `
+        <span class="dest">${r.headsign ? 'to ' + esc(r.headsign) : 'Service'}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}${r.occ ? `
           <span class="occ o${r.occ.level}"><i></i><i></i><i></i>${esc(r.occ.label)}</span>` : ''}</span>
         <span class="when">
           <b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>
@@ -123,6 +126,35 @@ import {
         </span>
       </li>`).join('')}</ol>
       <p class="stamp">Updated ${new Date(b.at).toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' })}</p>`;
+  }
+
+  // ---------- destinations shown on the stop list ----------
+  function destsText(key) {
+    const d = state.dests[key];
+    return d && d.list.length ? 'to ' + esc(d.list.join(', ')) : '';
+  }
+  function saveDests(key, list) {
+    if (!list.length) return;
+    state.dests[key] = { at: Date.now(), list };
+    const keys = Object.keys(state.dests);
+    if (keys.length > 300) keys.sort((a, b) => state.dests[a].at - state.dests[b].at).slice(0, keys.length - 300).forEach(k => delete state.dests[k]);
+    store.set('at.dests', state.dests);
+    const el = document.querySelector(`.place[data-key="${CSS.escape(key)}"] .to`);
+    if (el) el.innerHTML = destsText(key);
+  }
+  // Look up destinations for listed stops we haven't seen today (one call per stop, max 8 at a time)
+  async function loadDests(places) {
+    const now = aucklandNow();
+    const todo = places.filter(p => !state.destsLoading.has(p.key) && !(state.dests[p.key] && Date.now() - state.dests[p.key].at < DAY)).slice(0, 8);
+    await Promise.all(todo.map(async p => {
+      state.destsLoading.add(p.key);
+      try {
+        const lists = await Promise.all(p.stopIds.slice(0, 4).map(id =>
+          api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${now.hour}`)
+            .then(j => (j.data || []).map(r => normaliseStopTrip(r, id))).catch(() => [])));
+        saveDests(p.key, topDestinations(lists.flat()));
+      } finally { state.destsLoading.delete(p.key); }
+    }));
   }
 
   function placeHTML(p) {
@@ -133,7 +165,8 @@ import {
         <button class="row" data-act="toggle" aria-expanded="${isOpen}">
           <span class="glyph m-${esc(p.mode)}" aria-hidden="true">${p.mode === 'train' ? 'T' : p.mode === 'ferry' ? 'F' : 'B'}</span>
           <span class="nm"><strong>${esc(p.name)}</strong>
-            <small>${esc(MODE_LABEL[p.mode])}${p.code ? ' · Stop ' + esc(p.code) : ''}${p.dist != null ? ' · ' + fmtDist(p.dist) : ''}</small></span>
+            <small>${esc(MODE_LABEL[p.mode])}${p.code ? ' · Stop ' + esc(p.code) : ''}${p.dist != null ? ' · ' + fmtDist(p.dist) : ''}</small>
+            <small class="to">${destsText(p.key)}</small></span>
         </button>
         <button class="star" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites">${fav ? '★' : '☆'}</button>
       </header>
@@ -175,6 +208,7 @@ import {
     }
     $('#list').innerHTML = scan ? scannerHTML(scan)
       : empty ? `<p class="empty">${esc(empty)}</p>` : items.map(placeHTML).join('');
+    if (items.length && !document.hidden) loadDests(items);
   }
 
   // Radar sweep shown in the list while waiting for a GPS fix or the stops list

@@ -263,3 +263,10 @@ export function occupancyInfo(code) {
   if (code <= 4) return { level: 3, label: 'Standing' };
   return { level: 4, label: 'Full' };
 }
+
+// Most common destinations from a stop's departures, for the stop list ("to A, B, C")
+export function topDestinations(trips, n = 3) {
+  const count = new Map();
+  for (const t of trips) if (t.headsign) count.set(t.headsign, (count.get(t.headsign) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([h]) => h);
+}

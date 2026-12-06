@@ -116,3 +116,9 @@ test('occupancy from vehicle locations (live AT shape)', () => {
   assert.equal(occ.get('a'), 2); assert.ok(!occ.has('b')); assert.equal(occ.get('c'), 5);
   assert.deepEqual([0, 1, 2, 3, 5, undefined].map(c => L.occupancyInfo(c)?.label), ['Seats', 'Seats', 'Few seats', 'Standing', 'Full', undefined]);
 });
+
+test('top destinations by frequency', () => {
+  const t = ['Henderson', 'Manukau', 'Henderson', 'Pukekohe', 'Henderson', 'Manukau', ''].map(h => ({ headsign: h }));
+  assert.deepEqual(L.topDestinations(t), ['Henderson', 'Manukau', 'Pukekohe']);
+  assert.deepEqual(L.topDestinations([]), []);
+});
