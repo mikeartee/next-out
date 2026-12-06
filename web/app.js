@@ -63,7 +63,7 @@ import {
     state.placeByKey = new Map(state.places.map(p => [p.key, p]));
     state.routes = new Map(routes.map(r => [r.id, r]));
     state.platformOf = new Map(stops.map(s => [s.id, s.platform]));
-    status('');
+    if (state.pos) showFix(); else status('');
   }
 
   async function fetchBoard(place) {
@@ -219,25 +219,40 @@ import {
   }
 
   // ---------- location ----------
+  // Fresh fix on start, on return to the app, and on the "update location" button.
+  // Android often pauses watchPosition in the background and never resumes it, so we restart it.
+  let watchId = null;
+  function onFix(p) {
+    const first = !state.pos;
+    state.locError = '';
+    state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+    $('#relocate').classList.remove('busy');
+    showFix();
+    if (first || state.view === 'nearby') render();
+  }
+  function onFixError(e) {
+    $('#relocate').classList.remove('busy');
+    if (state.pos) { showFix(); return; } // keep the last good fix
+    state.locError = e.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings, or use Search.' : 'Couldn\'t get a GPS fix. Try again outside, or use Search.';
+    status('');
+    render();
+  }
   function locate() {
     if (!('geolocation' in navigator)) { status('This browser has no location access. Use Search instead.', 'warn'); return; }
-    navigator.geolocation.watchPosition(
-      p => {
-        const first = !state.pos;
-        state.locError = '';
-        state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
-        status(`Located to within ${Math.round(p.coords.accuracy)} m`);
-        if (first || state.view === 'nearby') render();
-      },
-      e => {
-        if (state.pos) return; // keep the last good fix
-        state.locError = e.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings, or use Search.' : 'Couldn\'t get a GPS fix. Try again outside, or use Search.';
-        status('');
-        render();
-      },
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
-    );
+    const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 };
+    $('#relocate').classList.add('busy');
+    if (state.pos) status('Updating your location…');
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    navigator.geolocation.getCurrentPosition(onFix, onFixError, opts);
+    watchId = navigator.geolocation.watchPosition(onFix, onFixError, { ...opts, maximumAge: 5000 });
   }
+  function showFix() {
+    if (!state.pos) return;
+    const secs = Math.round((Date.now() - state.pos.at) / 1000);
+    const age = secs < 20 ? 'just now' : secs < 90 ? `${secs} s ago` : `${Math.round(secs / 60)} min ago`;
+    status(`Your location: within ${Math.round(state.pos.acc)} m, ${age}`, secs > 120 ? 'warn' : '');
+  }
+  setInterval(() => { if (!document.hidden) showFix(); }, 15000);
 
   // ---------- events ----------
   document.addEventListener('click', e => {
@@ -264,6 +279,7 @@ import {
     else { state.view = 'nearby'; render(); }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+  $('#relocate').addEventListener('click', () => { locate(); });
   window.addEventListener('hashchange', () => { state.view = location.hash.slice(1) || 'nearby'; render(); });
   $('#q').addEventListener('input', render);
   // ---------- key ----------
@@ -303,6 +319,7 @@ import {
   setInterval(() => { if (!document.hidden) state.open.forEach(refreshBoard); }, 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    if (state.key) locate();
     state.open.forEach(k => { if (Date.now() - (state.boards.get(k)?.at || 0) > 30000) refreshBoard(k); });
   });
 

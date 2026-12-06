@@ -1,5 +1,5 @@
 // App-shell cache only. API calls always go to the network.
-const CACHE = 'nextout-v9';
+const CACHE = 'nextout-v10';
 const SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'manifest.webmanifest', 'icon.svg', 'logo.svg'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

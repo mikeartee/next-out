@@ -40,6 +40,9 @@ button{font:inherit;color:inherit}
 .top h1{margin:0 0 0 -6px;line-height:0}.top h1 img{height:52px;width:auto;max-width:100%}.top h1 a{display:inline-block;border-radius:8px}
 .top p{margin:4px 0 0;color:#b9cde0;font-size:14px;min-height:20px}
 .top p[data-kind=warn]{color:#ffd166}.top p[data-kind=err]{color:#ffb4a8}
+.loc{display:flex;align-items:center;gap:8px;margin-top:4px}.loc p{flex:1;margin:0}
+#relocate{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid #3d6a94;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
+#relocate.busy svg{animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #modes,#searchbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 #modes button{min-height:40px;padding:0 16px;border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
 #modes button[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
@@ -47,7 +50,10 @@ button{font:inherit;color:inherit}
 </style>
 <header class="top">
   <h1><a id="home" href="#nearby" aria-label="Next out: back to nearby stops"><img src="logo.svg" alt="" width="778" height="137"></a></h1>
-  <p id="status" role="status"></p>
+  <div class="loc">
+    <p id="status" role="status"></p>
+    <button id="relocate" type="button" aria-label="Update my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
+  </div>
   <div id="modes" role="group" aria-label="Filter by mode">
     <button data-mode="all">All</button><button data-mode="train">Trains</button>
     <button data-mode="bus">Buses</button><button data-mode="ferry">Ferries</button>
