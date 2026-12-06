@@ -1,6 +1,6 @@
 import {
   buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
-  parseTripUpdates, buildBoard, aucklandNow, fmtDist, fmtClock,
+  parseTripUpdates, buildBoard, parseOccupancy, occupancyInfo, aucklandNow, fmtDist, fmtClock,
 } from './lib.js';
 
 {
@@ -82,7 +82,15 @@ import {
       try { rtMap = parseTripUpdates(await api(`/realtime/legacy/tripupdates?tripid=${tripIds.map(encodeURIComponent).join(',')}`)); }
       catch { /* fall back to timetable */ }
     }
-    return buildBoard(trips, rtMap, state.routes, aucklandNow().secOfDay);
+    const rows = buildBoard(trips, rtMap, state.routes, aucklandNow().secOfDay);
+    // How full: ask only about the services on screen (one call); skip quietly if unavailable
+    if (rows.length) {
+      try {
+        const occ = parseOccupancy(await api(`/realtime/legacy/vehiclelocations?tripid=${rows.map(r => encodeURIComponent(r.tripId)).join(',')}`));
+        rows.forEach(r => { r.occ = occupancyInfo(occ.get(r.tripId)); });
+      } catch { /* no fullness data this time */ }
+    }
+    return rows;
   }
 
   async function refreshBoard(key) {
@@ -107,7 +115,8 @@ import {
     return `<ol class="board">${b.rows.map(r => `
       <li>
         <span class="bullet m-${esc(r.mode)}" ${r.color ? `style="--rc:${esc(r.color)}"` : ''}>${esc(r.route)}</span>
-        <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}</span>
+        <span class="dest">${esc(r.headsign || 'Service')}${r.platform ? ` <small>Plat ${esc(r.platform)}</small>` : ''}${r.occ ? `
+          <span class="occ o${r.occ.level}"><i></i><i></i><i></i>${esc(r.occ.label)}</span>` : ''}</span>
         <span class="when">
           <b>${r.minsAway === 0 ? 'Due' : r.minsAway + ' min'}</b>
           <small>${r.live ? '<i class="live" aria-label="Live"></i>live' : 'timetable'} · ${fmtClock(r.expSec)}</small>

@@ -105,3 +105,14 @@ test('trips that skip this stop or are cancelled never show', () => {
   ] } });
   assert.deepEqual(L.buildBoard(trips, rt, new Map(), 900).map(r => r.tripId), ['ok']);
 });
+
+test('occupancy from vehicle locations (live AT shape)', () => {
+  const occ = L.parseOccupancy({ status: 'OK', response: { entity: [
+    { id: '1', vehicle: { trip: { trip_id: 'a' }, occupancy_status: 2 } },
+    { id: '2', vehicle: { trip: { trip_id: 'b' } } },
+    { id: '3', vehicle: { trip: { trip_id: 'c' }, occupancy_status: 'FULL' } },
+    { id: '4', vehicle: { position: {} } },
+  ] } });
+  assert.equal(occ.get('a'), 2); assert.ok(!occ.has('b')); assert.equal(occ.get('c'), 5);
+  assert.deepEqual([0, 1, 2, 3, 5, undefined].map(c => L.occupancyInfo(c)?.label), ['Seats', 'Seats', 'Few seats', 'Standing', 'Full', undefined]);
+});

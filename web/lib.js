@@ -234,3 +234,32 @@ export function fmtClock(sec) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
+
+// ---------- how full ----------
+// GTFS-RT OccupancyStatus: 0 EMPTY, 1 MANY_SEATS_AVAILABLE, 2 FEW_SEATS_AVAILABLE,
+// 3 STANDING_ROOM_ONLY, 4 CRUSHED_STANDING_ROOM_ONLY, 5 FULL, 6 NOT_ACCEPTING_PASSENGERS
+const OCC_NAMES = ['EMPTY', 'MANY_SEATS_AVAILABLE', 'FEW_SEATS_AVAILABLE', 'STANDING_ROOM_ONLY',
+  'CRUSHED_STANDING_ROOM_ONLY', 'FULL', 'NOT_ACCEPTING_PASSENGERS'];
+
+// trip_id -> occupancy code, from the vehicle locations feed
+export function parseOccupancy(json) {
+  const entities = json?.response?.entity || json?.entity || [];
+  const out = new Map();
+  for (const e of entities) {
+    const v = e.vehicle;
+    const id = v?.trip?.trip_id;
+    let o = v?.occupancy_status;
+    if (typeof o === 'string') o = OCC_NAMES.indexOf(o);
+    if (id && Number.isInteger(o) && o >= 0) out.set(String(id), o);
+  }
+  return out;
+}
+
+// level 1 = plenty of seats, 2 = few seats, 3 = standing, 4 = full
+export function occupancyInfo(code) {
+  if (code == null || code < 0) return null;
+  if (code <= 1) return { level: 1, label: 'Seats' };
+  if (code === 2) return { level: 2, label: 'Few seats' };
+  if (code <= 4) return { level: 3, label: 'Standing' };
+  return { level: 4, label: 'Full' };
+}

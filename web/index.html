@@ -81,6 +81,11 @@ main{max-width:720px;margin:0 auto;padding:12px}
 .bullet{min-width:48px;padding:4px 8px;border-radius:6px;text-align:center;font-weight:800;color:#fff;background:var(--rc,var(--bus));white-space:nowrap}
 .bullet.m-train{background:var(--rc,var(--train));color:#111}.bullet.m-ferry{background:var(--rc,var(--ferry))}
 .dest small{color:var(--muted)}
+.occ{display:flex;align-items:flex-end;gap:2px;margin-top:3px;font-size:13px;color:var(--muted);white-space:nowrap}
+.occ i{width:4px;border-radius:1px;background:var(--line)}.occ i:nth-child(1){height:6px}.occ i:nth-child(2){height:9px}.occ i:nth-child(3){height:12px;margin-right:5px}
+.o1 i:nth-child(1){background:var(--live)}
+.o2 i:nth-child(-n+2){background:var(--train)}
+.o3 i,.o4 i{background:var(--err)}.o4{color:var(--err);font-weight:600}
 .when{text-align:right;white-space:nowrap}.when b{display:block;font-size:20px;line-height:1.1}
 .when small{color:var(--muted);font-size:13px}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:5px;animation:pulse 2s infinite}
