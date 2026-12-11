@@ -2,11 +2,13 @@
 
 ![Next Out showing live train departures at Waitemata](docs/screenshot.png)
 
+<sup>This screenshot predates the current layout: the app now shows the next 3 services as "to &lt;destination&gt;", and buses can carry the seats indicator.</sup>
+
 A phone-first web app for Auckland public transport: finds the stops and stations nearest you by GPS, shows the next departures with live tracking, and keeps favourite stops one tap away.
 
 - **Nearby**: stops within 1.5 km, sorted by distance, each showing where its services go ("to Henderson, Manukau"), filterable to trains, buses or ferries. Train platforms and bus interchange stops are grouped under their station.
 - **Departures**: the next 3 services from the stop, with times corrected by AT's live tracking (green dot) or straight from the timetable where a vehicle isn't tracked yet. Cancelled services are left out. Refreshes every 30 seconds, and only while the app is on screen.
-- **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked buses, from AT's vehicle feed. Trains and ferries don't show it, since there are no tag-on counts to base it on.
+- **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked buses, from AT's vehicle feed. It's best-effort: bus values do vary (empty, many seats, few seats), but their accuracy is unverified, and they can lag or be missing. Trains and ferries don't show it. AT's feed does carry `occupancy_status` for trains, but a live sample only ever reported empty or many seats, and during an event the train values read low while the trains were clearly full, so they can't be trusted. Ferries are left out too.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
 - **Walk there**: opens walking directions to the stop.
@@ -49,6 +51,12 @@ https://api.at.govt.nz/realtime/legacy/vehiclelocations?tripid=a,b,c   how full 
 ```
 
 Tested against the live API on 4 Dec 2026. Stop mode comes from AT's `vehicle_type`; one `stoptrips` call returns about three hours of departures.
+
+Quirks the app handles:
+
+- AT rejects `filter[start_hour]=0` with HTTP 400, and returns 404 when the window has no trips. A 404 counts as "no departures", not an error.
+- The service day runs past midnight, with times like `24:10:00`. In the small hours the app also queries the previous date with `start_hour` = hour + 24, so trips still running from yesterday's timetable appear.
+- Departures are queried per stop. A board shows an error only if every one of its requests fails.
 
 ## Files
 
