@@ -1,8 +1,6 @@
 # Next Out
 
-![Next Out showing live train departures at Waitemata](docs/screenshot.png)
-
-<sup>This screenshot predates the current layout: the app now shows the next 3 services as "to &lt;destination&gt;", and buses can carry the seats indicator.</sup>
+![Next Out showing live departures near Waitemata, with a bus stop open and the seats indicator](docs/screenshot.png)
 
 A phone-first web app for Auckland public transport: finds the stops and stations nearest you by GPS, shows the next departures with live tracking, and keeps favourite stops one tap away.
 
