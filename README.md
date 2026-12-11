@@ -21,6 +21,13 @@ A phone-first web app for Auckland public transport: finds the stops and station
 
 The key never goes in this repo. The free tier allows 35,000 calls a week; the app only calls AT while it's on screen, and only for stops you've opened.
 
+## Security
+
+- **Where the key lives:** in your browser's localStorage on that device. It is sent only to `api.at.govt.nz`, never to this repo or any other server. To remove it, open **Settings** and tap **Remove key from this device**.
+- **Content Security Policy:** `web/index.html` sets a CSP that only allows the app's own scripts, connections to `api.at.govt.nz`, and Google Fonts. GitHub Pages can't send headers, so it's a `<meta>` tag.
+- **Shared origin on GitHub Pages:** every Pages site under `https://mikeartee.github.io` shares one localStorage. A script on any of those sites, including a compromised third-party CDN script, could read this app's key. The impact is limited: the key is read-only, covers public transport data, and has a quota of 35,000 calls a week, so the worst case is someone using up the quota. To remove the risk, serve this app from its own custom domain, or don't host other Pages sites with third-party scripts on the same origin.
+- **If you suspect exposure:** regenerate the key in the AT developer portal, then paste the new one into the app.
+
 ## Publishing
 
 Every push to `main` runs the tests and publishes the `web/` folder to GitHub Pages (`.github/workflows/pages.yml`). One-time setup: repo **Settings, Pages, Source: GitHub Actions**.
