@@ -6,7 +6,7 @@ A phone-first web app for Auckland public transport: finds the stops and station
 
 - **Nearby**: stops within 1.5 km, sorted by distance, each showing where its services go ("to Henderson, Manukau"), filterable to trains, buses or ferries. Train platforms and bus interchange stops are grouped under their station.
 - **Departures**: the next 3 services from the stop, with times corrected by AT's live tracking (green dot) or straight from the timetable where a vehicle isn't tracked yet. Cancelled services are left out. Refreshes every 30 seconds, and only while the app is on screen.
-- **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked trains and buses, from AT's vehicle feed. Ferries rarely report it.
+- **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked buses, from AT's vehicle feed. Trains and ferries don't show it, since there are no tag-on counts to base it on.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
 - **Walk there**: opens walking directions to the stop.

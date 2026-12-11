@@ -1,6 +1,6 @@
 import {
   buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
-  parseTripUpdates, buildBoard, parseOccupancy, occupancyInfo, topDestinations, aucklandNow, fmtDist, fmtClock,
+  parseTripUpdates, buildBoard, tripWindows, parseOccupancy, occupancyInfo, hasOccupancy, topDestinations, aucklandNow, fmtDist, fmtClock,
 } from './lib.js';
 
 {
@@ -12,6 +12,8 @@ import {
   };
 
   const DAY = 864e5;
+  const EMPTY_TTL = 30 * 60e3; // stops with no departures right now: look again in 30 min
+  const RETRY_MS = 5 * 60e3; // after a failed lookup
   const state = {
     key: store.get('at.key', ''), // AT subscription key, kept only on this device
     places: [],
@@ -25,6 +27,8 @@ import {
     boards: new Map(), // key -> { rows, at, error }
     dests: store.get('at.dests', {}), // place key -> { at, list }: where its services go, cached a day
     destsLoading: new Set(),
+    destsRetryAt: new Map(), // place key -> time before which we won't retry a failed lookup
+    memo: new Map(), // in-memory copy of the static cache, used if localStorage is full
   };
 
   const AT_API = 'https://api.at.govt.nz';
@@ -34,17 +38,18 @@ import {
     const res = await fetch(AT_API + path, { headers: { Accept: 'application/json', 'Ocp-Apim-Subscription-Key': used } });
     // Ignore a rejection for a key that has since been replaced
     if ((res.status === 401 || res.status === 403) && used === state.key) { askForKey('AT didn\'t accept that key. Paste a current one from your AT developer profile.'); throw new Error('Key not accepted'); }
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText} on ${path.split('?')[0]}`);
+    if (!res.ok) throw Object.assign(new Error(`${res.status} ${res.statusText} on ${path.split('?')[0]}`), { status: res.status });
     return res.json();
   }
 
   async function cached(key, path, map) {
-    const hit = store.get(key);
+    const hit = state.memo.get(key) || store.get(key);
     if (hit && Date.now() - hit.at < DAY) return hit.data;
     const json = await api(path);
-    const data = (json.data || []).map(map);
-    store.set(key, { at: Date.now(), data });
-    return data;
+    const entry = { at: Date.now(), data: (json.data || []).map(map) };
+    state.memo.set(key, entry); // survives a full localStorage for this session
+    store.set(key, entry);
+    return entry.data;
   }
 
   function status(msg, kind = '') {
@@ -66,18 +71,24 @@ import {
     if (state.pos) showFix(); else status('');
   }
 
+  // Departures for a place's stops. Fails only if every stop's request failed,
+  // so a total outage shows an error instead of "no departures".
+  async function stopTrips(place, maxStops) {
+    const windows = tripWindows(aucklandNow());
+    const calls = place.stopIds.slice(0, maxStops).flatMap(id => windows.map(w =>
+      api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${w.date}&filter[start_hour]=${w.hour}`)
+        .catch(e => { if (e.status === 404) return { data: [] }; throw e; }) // 404 = no trips in that window
+        .then(j => (j.data || []).map(r => normaliseStopTrip(r, id)).map(t => ({ ...t, schedSec: t.schedSec + w.shiftSec, platform: t.platform || state.platformOf?.get(id) || '' })))
+    ));
+    const results = await Promise.allSettled(calls);
+    const ok = results.filter(r => r.status === 'fulfilled');
+    if (!ok.length) throw results[0]?.reason || new Error('No stops to query');
+    return ok.flatMap(r => r.value);
+  }
+
   async function fetchBoard(place) {
-    const now = aucklandNow();
     // One call per stop: AT returns roughly three hours of trips from start_hour onward
-    const ids = place.stopIds.slice(0, 6);
-    const lists = await Promise.all(
-      ids.map(id =>
-        api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${now.hour}`)
-          .then(j => (j.data || []).map(r => normaliseStopTrip(r, id)).map(t => ({ ...t, platform: t.platform || state.platformOf?.get(id) || '' })))
-          .catch(() => [])
-      )
-    );
-    const trips = lists.flat();
+    const trips = await stopTrips(place, 6);
     saveDests(place.key, topDestinations(trips));
     let rtMap = new Map();
     const tripIds = [...new Set(trips.map(t => t.tripId))].slice(0, 60);
@@ -86,11 +97,12 @@ import {
       catch { /* fall back to timetable */ }
     }
     const rows = buildBoard(trips, rtMap, state.routes, aucklandNow().secOfDay);
-    // How full: ask only about the services on screen (one call); skip quietly if unavailable
-    if (rows.length) {
+    // How full: buses only (trains and ferries have no tag-on counts). One call for the buses on screen; skip quietly if unavailable
+    const buses = rows.filter(r => hasOccupancy(r.mode));
+    if (buses.length) {
       try {
-        const occ = parseOccupancy(await api(`/realtime/legacy/vehiclelocations?tripid=${rows.map(r => encodeURIComponent(r.tripId)).join(',')}`));
-        rows.forEach(r => { r.occ = occupancyInfo(occ.get(r.tripId)); });
+        const occ = parseOccupancy(await api(`/realtime/legacy/vehiclelocations?tripid=${buses.map(r => encodeURIComponent(r.tripId)).join(',')}`));
+        buses.forEach(r => { r.occ = occupancyInfo(occ.get(r.tripId)); });
       } catch { /* no fullness data this time */ }
     }
     return rows;
@@ -134,7 +146,6 @@ import {
     return d && d.list.length ? 'to ' + esc(d.list.join(', ')) : '';
   }
   function saveDests(key, list) {
-    if (!list.length) return;
     state.dests[key] = { at: Date.now(), list };
     const keys = Object.keys(state.dests);
     if (keys.length > 300) keys.sort((a, b) => state.dests[a].at - state.dests[b].at).slice(0, keys.length - 300).forEach(k => delete state.dests[k]);
@@ -142,17 +153,17 @@ import {
     const el = document.querySelector(`.place[data-key="${CSS.escape(key)}"] .to`);
     if (el) el.innerHTML = destsText(key);
   }
-  // Look up destinations for listed stops we haven't seen today (one call per stop, max 8 at a time)
+  const destsFresh = d => d && Date.now() - d.at < (d.list.length ? DAY : EMPTY_TTL);
+  // Look up destinations for listed stops we haven't seen recently (one call per stop, max 8 at a time).
+  // Empty results are cached briefly and failures back off, so re-renders don't re-query the same stops.
   async function loadDests(places) {
-    const now = aucklandNow();
-    const todo = places.filter(p => !state.destsLoading.has(p.key) && !(state.dests[p.key] && Date.now() - state.dests[p.key].at < DAY)).slice(0, 8);
+    const todo = places.filter(p => !state.destsLoading.has(p.key) && !destsFresh(state.dests[p.key]) && Date.now() >= (state.destsRetryAt.get(p.key) || 0)).slice(0, 8);
     await Promise.all(todo.map(async p => {
       state.destsLoading.add(p.key);
       try {
-        const lists = await Promise.all(p.stopIds.slice(0, 4).map(id =>
-          api(`/gtfs/v3/stops/${encodeURIComponent(id)}/stoptrips?filter[date]=${now.date}&filter[start_hour]=${now.hour}`)
-            .then(j => (j.data || []).map(r => normaliseStopTrip(r, id))).catch(() => [])));
-        saveDests(p.key, topDestinations(lists.flat()));
+        saveDests(p.key, topDestinations(await stopTrips(p, 4)));
+      } catch {
+        state.destsRetryAt.set(p.key, Date.now() + RETRY_MS);
       } finally { state.destsLoading.delete(p.key); }
     }));
   }

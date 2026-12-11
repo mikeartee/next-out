@@ -2,7 +2,7 @@
 // Open http://localhost:5173 (browsers allow GPS on localhost) and paste your AT key once.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), 'web');
@@ -11,8 +11,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/s
 
 createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
-  const file = normalize(join(ROOT, pathname === '/' ? 'index.html' : pathname));
-  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { res.writeHead(400); return res.end(); }
+  const file = normalize(join(ROOT, rel === '/' ? 'index.html' : rel));
+  if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403); return res.end(); }
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
