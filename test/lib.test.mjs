@@ -117,6 +117,19 @@ test('occupancy from vehicle locations (live AT shape)', () => {
   assert.deepEqual([0, 1, 2, 3, 5, undefined].map(c => L.occupancyInfo(c)?.label), ['Seats', 'Seats', 'Few seats', 'Standing', 'Full', undefined]);
 });
 
+test('small-hours queries use the previous service day', () => {
+  assert.equal(L.addDays('2026-03-01', -1), '2026-02-28');
+  assert.deepEqual(L.tripWindows({ date: '2026-12-12', hour: 10 }), [{ date: '2026-12-12', hour: 10, shiftSec: 0 }]);
+  assert.deepEqual(L.tripWindows({ date: '2026-12-12', hour: 0 }), [{ date: '2026-12-11', hour: 24, shiftSec: -86400 }]); // start_hour=0 is a 400
+  assert.deepEqual(L.tripWindows({ date: '2026-12-12', hour: 2 }).map(w => [w.date, w.hour]), [['2026-12-12', 2], ['2026-12-11', 26]]);
+});
+
+test('only buses show occupancy', () => {
+  assert.equal(L.hasOccupancy('bus'), true);
+  assert.equal(L.hasOccupancy('train'), false);
+  assert.equal(L.hasOccupancy('ferry'), false);
+});
+
 test('top destinations by frequency', () => {
   const t = ['Henderson', 'Manukau', 'Henderson', 'Pukekohe', 'Henderson', 'Manukau', ''].map(h => ({ headsign: h }));
   assert.deepEqual(L.topDestinations(t), ['Henderson', 'Manukau', 'Pukekohe']);

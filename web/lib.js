@@ -121,6 +121,24 @@ export function aucklandNow(date = new Date()) {
   };
 }
 
+// "YYYY-MM-DD" plus n days (UTC arithmetic, so no timezone or DST effects)
+export function addDays(date, n) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Which stoptrips queries cover "now". AT's service day runs past midnight (times like 24:10),
+// and filter[start_hour]=0 is rejected (400), so in the small hours we also ask for the
+// previous day's late services, using start_hour = hour + 24. shiftSec moves those trips
+// back onto today's clock (24:10 -> 00:10).
+export function tripWindows(now) {
+  const prev = { date: addDays(now.date, -1), hour: now.hour + 24, shiftSec: -86400 };
+  if (now.hour === 0) return [prev];
+  if (now.hour < 4) return [{ date: now.date, hour: now.hour, shiftSec: 0 }, prev];
+  return [{ date: now.date, hour: now.hour, shiftSec: 0 }];
+}
+
 // GTFS times can exceed 24:00:00
 export function gtfsTimeToSec(t) {
   if (!t) return NaN;
@@ -254,6 +272,9 @@ export function parseOccupancy(json) {
   }
   return out;
 }
+
+// Only buses report how full they are (from tag-on counts). Trains and ferries don't.
+export const hasOccupancy = mode => mode === MODES.BUS;
 
 // level 1 = plenty of seats, 2 = few seats, 3 = standing, 4 = full
 export function occupancyInfo(code) {
