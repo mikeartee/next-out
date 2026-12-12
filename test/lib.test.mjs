@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../web/lib.js';
-import { mock } from './mock.mjs';
+import { mock, ALERTS, ALERTS_NOW } from './mock.mjs';
 
 const stops = mock('/gtfs/v3/stops').data.map(L.normaliseStop);
 const routes = new Map(mock('/gtfs/v3/routes').data.map(L.normaliseRoute).map(r => [r.id, r]));
@@ -134,4 +134,95 @@ test('top destinations by frequency', () => {
   const t = ['Henderson', 'Manukau', 'Henderson', 'Pukekohe', 'Henderson', 'Manukau', ''].map(h => ({ headsign: h }));
   assert.deepEqual(L.topDestinations(t), ['Henderson', 'Manukau', 'Pukekohe']);
   assert.deepEqual(L.topDestinations([]), []);
+});
+
+// ---------- event alerts ----------
+const tr = text => ({ translation: [{ text }] });
+const ent = (id, cause, header, desc, start, end) => ({ id, alert: { cause, effect: 'NO_SERVICE', header_text: tr(header),
+  ...(desc ? { description_text: tr(desc) } : {}), active_period: [{ start, end }] } });
+const feed = (...entity) => ({ status: 'OK', response: { entity } });
+const NOW = ALERTS_NOW, HOUR = 3600, DAY_S = 86400;
+
+test('isEventAlert accepts event wording and rejects roadworks, inspections, closures, cancellations, ferries', () => {
+  const byId = new Map(ALERTS.response.entity.map(e => [e.id, e.alert]));
+  for (const id of ['ev-fc', 'ev-spark', 'ev-park', 'ev-parade', 'ev-eden', 'ev-mara']) assert.equal(L.isEventAlert(byId.get(id)), true, id);
+  for (const id of ['no-roadworks', 'no-inspect', 'no-closure', 'no-trip', 'no-ferry']) assert.equal(L.isEventAlert(byId.get(id)), false, id);
+  // roadworks that mention an event in passing are not events
+  assert.equal(L.isEventAlert({ cause: 'CONSTRUCTION', header_text: tr('Stops skipped'), description_text: tr('There are roadworks near the event centre.') }), false);
+  // a stop list naming a ferry terminal must not hide a parade
+  assert.equal(L.isEventAlert({ cause: 'OTHER_CAUSE', header_text: tr('Detour - Mokoia Road'), description_text: tr('The Birkenhead Santa Parade is taking place on Sunday.\nBuses will not stop at:\n• Stop 9660 - Birkenhead Ferry Terminal') }), true);
+  // wrong cause, or junk
+  assert.equal(L.isEventAlert({ cause: 'WEATHER', header_text: tr('x'), description_text: tr('There is an event taking place') }), false);
+  assert.equal(L.isEventAlert(null), false);
+  assert.equal(L.isEventAlert({}), false);
+  assert.equal(L.isEventAlert({ cause: 'OTHER_CAUSE' }), false);
+});
+
+test('normaliseEventAlerts extracts title, venue and times from the live AT shape', () => {
+  const ev = L.normaliseEventAlerts(ALERTS, NOW);
+  assert.deepEqual(ev.map(e => e.id), ['ev-fc', 'ev-park', 'ev-spark', 'ev-parade', 'ev-eden']); // soonest first; Maraetai and 20 Dec are out of range
+  assert.deepEqual(ev[0], { id: 'ev-fc', title: 'Auckland FC vs Sydney FC match', venue: 'Go Media Stadium, Penrose', start: 1797042600, end: 1797058800, openEnded: false });
+  assert.equal(ev[1].title, 'Christmas in the Park');
+  assert.equal(ev[2].title, 'Event at Spark Arena');
+  assert.equal(ev[3].title, 'Howick Christmas Parade');
+  assert.equal(ev[4].venue, 'Eden Park');
+});
+
+test('normaliseEventAlerts keeps the 7 day window edge, drops ended, keeps active now', () => {
+  const E = 'There is an event taking place at Test Park on Monday.';
+  const mk = (id, start, end) => ent(id, 'OTHER_CAUSE', 'Detour: Route 1 - Test Park', E, start, end);
+  const ids = at => L.normaliseEventAlerts(feed(
+    mk('in', NOW + 6 * DAY_S + 23 * HOUR, NOW + 7 * DAY_S),
+    mk('out', NOW + 7 * DAY_S + HOUR, NOW + 8 * DAY_S),
+    mk('past', NOW - 5 * HOUR, NOW - HOUR),
+    mk('active', NOW - HOUR, NOW + HOUR),
+    mk('open', NOW - 2 * HOUR, 0),
+  ), at).map(e => e.id);
+  assert.deepEqual(ids(NOW), ['open', 'active', 'in']);
+  assert.deepEqual(ids(NOW + 2 * HOUR), ['open', 'in', 'out']); // 'active' has ended; the window has moved on so 'out' is now inside it
+});
+
+test('normaliseEventAlerts de-duplicates, picks the next period, and survives bad input', () => {
+  const E = 'The Test Cup match is taking place on Monday.';
+  const dup = L.normaliseEventAlerts(feed(
+    ent('a', 'OTHER_CAUSE', 'Detour: Route 1 - Test Park', E, NOW + HOUR, NOW + 2 * HOUR),
+    ent('b', 'OTHER_CAUSE', 'Stop skipped: Route 2 - Test Park', E, NOW + HOUR, NOW + 2 * HOUR),
+  ), NOW);
+  assert.equal(dup.length, 1);
+  const multi = { id: 'm', alert: { ...ent('m', 'OTHER_CAUSE', 'Detour: Route 1 - Test Park', E).alert,
+    active_period: [{ start: NOW - 3 * DAY_S, end: NOW - 3 * DAY_S + HOUR }, { start: NOW + DAY_S, end: NOW + DAY_S + HOUR }, { start: NOW + 3 * DAY_S, end: NOW + 3 * DAY_S + HOUR }] } };
+  assert.equal(L.normaliseEventAlerts(feed(multi), NOW)[0].start, NOW + DAY_S);
+  // null end is open ended
+  assert.equal(L.normaliseEventAlerts(feed(ent('n', 'OTHER_CAUSE', 'Detour - Test Park', E, NOW - HOUR, null)), NOW)[0].openEnded, true);
+  // missing description or translation, junk entities, junk response
+  const noDesc = ent('x', 'OTHER_CAUSE', 'There is an event - Test Park', null, NOW, NOW + HOUR);
+  for (const bad of [null, undefined, {}, { response: {} }, { response: { entity: 'no' } }, feed(null, {}, { alert: {} }, { alert: { cause: 'OTHER_CAUSE', header_text: {} } }, noDesc,
+    { alert: { cause: 'OTHER_CAUSE', header_text: tr('An event - Venue'), active_period: 'x' } })]) assert.doesNotThrow(() => L.normaliseEventAlerts(bad, NOW));
+  assert.deepEqual(L.normaliseEventAlerts(null, NOW), []);
+  assert.equal(L.normaliseEventAlerts(feed(noDesc), NOW)[0].title, 'Event at Test Park');
+});
+
+test('formatEventWhen uses Auckland time with Today, Tomorrow and dates', () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const now = at('2026-12-12T01:26:00Z'); // Sat 12 Dec 2:26pm NZDT
+  assert.equal(L.formatEventWhen(at('2026-12-12T02:30:00Z'), at('2026-12-12T07:00:00Z'), now), 'Today 3:30pm to 8pm');
+  assert.equal(L.formatEventWhen(at('2026-12-12T20:00:00Z'), at('2026-12-13T02:30:00Z'), now), 'Tomorrow 9am to 3:30pm');
+  assert.equal(L.formatEventWhen(at('2026-12-17T03:00:00Z'), at('2026-12-17T10:59:00Z'), now), 'Thu 17 Dec 4pm to 11:59pm');
+  assert.equal(L.formatEventWhen(at('2026-12-31T09:00:00Z'), at('2026-12-31T13:00:00Z'), now), 'Thu 31 Dec 10pm to Fri 1 Jan 2am');
+  assert.equal(L.formatEventWhen(at('2026-12-12T09:00:00Z'), 0, now), 'Today from 10pm'); // unknown end
+  assert.equal(L.formatEventWhen(at('2026-12-12T09:00:00Z'), at('2026-12-12T11:00:00Z'), now), 'Today 10pm to Tomorrow 12am');
+  // NZST (winter): 12:30pm local is 00:30Z
+  assert.equal(L.formatEventWhen(at('2026-07-01T00:30:00Z'), at('2026-07-01T05:00:00Z'), at('2026-06-30T20:00:00Z')), 'Today 12:30pm to 5pm');
+});
+
+test('currentEvents drops ended, far future and stale open-ended events', () => {
+  const ev = [
+    { id: 'ended', start: NOW - 3 * HOUR, end: NOW - HOUR },
+    { id: 'now', start: NOW - HOUR, end: NOW + HOUR },
+    { id: 'far', start: NOW + 8 * DAY_S, end: NOW + 9 * DAY_S },
+    { id: 'open', start: NOW - HOUR, end: 0 },
+    { id: 'stale', start: NOW - 13 * HOUR, end: 0 },
+  ];
+  assert.deepEqual(L.currentEvents(ev, NOW).map(e => e.id), ['now', 'open']);
+  assert.deepEqual(L.currentEvents(null, NOW), []);
 });

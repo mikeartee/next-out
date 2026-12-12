@@ -1,6 +1,7 @@
 import {
   buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
   parseTripUpdates, buildBoard, tripWindows, parseOccupancy, occupancyInfo, hasOccupancy, topDestinations, aucklandNow, fmtDist, fmtClock,
+  normaliseEventAlerts, currentEvents, formatEventWhen,
 } from './lib.js';
 
 {
@@ -29,9 +30,16 @@ import {
     destsLoading: new Set(),
     destsRetryAt: new Map(), // place key -> time before which we won't retry a failed lookup
     memo: new Map(), // in-memory copy of the static cache, used if localStorage is full
+    alerts: store.get('at.alerts', { t: 0, events: [] }), // { t: fetch time ms, events: normalised event alerts }
+    alertsRetryAt: 0,
+    alertsLoading: false,
+    evOpen: false,
   };
+  let evDismissed = [];
+  try { evDismissed = JSON.parse(sessionStorage.getItem('at.evdismissed') || '[]'); } catch { /* session storage unavailable */ }
 
   const AT_API = 'https://api.at.govt.nz';
+  const ALERTS_TTL = 15 * 60e3; // service alerts: at most one fetch per 15 min
 
   async function api(path) {
     const used = state.key;
@@ -230,6 +238,56 @@ import {
       <p>${esc(label)}</p></div>`;
   }
 
+  // ---------- event banner ----------
+  // Events come from AT service alerts (no event field exists; see normaliseEventAlerts). Only normalised events are stored.
+  async function loadAlerts() {
+    if (!state.key || document.hidden || state.alertsLoading) return;
+    const now = Date.now();
+    if (now - (state.alerts.t || 0) < ALERTS_TTL || now < state.alertsRetryAt) return;
+    state.alertsLoading = true;
+    try {
+      const json = await api('/realtime/legacy/servicealerts');
+      state.alerts = { t: Date.now(), events: normaliseEventAlerts(json, Math.floor(Date.now() / 1000)) };
+      store.set('at.alerts', state.alerts);
+    } catch {
+      state.alertsRetryAt = Date.now() + RETRY_MS; // keep showing the last good copy, quietly
+    } finally { state.alertsLoading = false; }
+    renderEvents();
+  }
+
+  function renderEvents() {
+    const box = $('#events');
+    const nowSec = Math.floor(Date.now() / 1000);
+    const evs = currentEvents(state.alerts.events, nowSec).filter(e => !evDismissed.includes(e.id));
+    if (!state.key || !evs.length) { box.hidden = true; document.documentElement.style.removeProperty('--ev-h'); return; }
+    const when = e => formatEventWhen(e.start, e.end, nowSec);
+    const [first] = evs;
+    $('#evtoggle').innerHTML = `<span class="evtag">EVENT</span><span class="evtxt"><strong>${esc(first.title)}</strong>
+      <small>${[first.venue, when(first)].filter(Boolean).map(esc).join(' · ')}</small>${evs.length > 1 ? `<small class="evmore">${evs.length} events this week</small>` : ''}</span><span class="evchev" aria-hidden="true"></span>`;
+    $('#evlist').innerHTML = evs.map(e => `<li><strong>${esc(e.title)}</strong><small>${esc(e.venue)}</small><small>${esc(when(e))}</small></li>`).join('');
+    $('#evtoggle').setAttribute('aria-expanded', state.evOpen);
+    $('#evlist').hidden = !state.evOpen;
+    box.hidden = false;
+    measureBars();
+  }
+  // Keep the banner flush above the nav, and the page padded so neither hides the last card
+  function measureBars() {
+    const root = document.documentElement.style;
+    const nav = $('nav');
+    if (!nav.hidden) root.setProperty('--nav-h', nav.offsetHeight + 'px');
+    const box = $('#events');
+    if (box.hidden) root.removeProperty('--ev-h'); else root.setProperty('--ev-h', box.offsetHeight + 'px');
+  }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(measureBars); ro.observe($('nav')); ro.observe($('#events')); }
+  window.addEventListener('resize', measureBars);
+  $('#evtoggle').addEventListener('click', () => { state.evOpen = !state.evOpen; renderEvents(); });
+  $('#evclose').addEventListener('click', () => {
+    evDismissed = [...new Set([...evDismissed, ...currentEvents(state.alerts.events, Date.now() / 1000).map(e => e.id)])];
+    try { sessionStorage.setItem('at.evdismissed', JSON.stringify(evDismissed)); } catch { /* ignore */ }
+    state.evOpen = false;
+    renderEvents();
+  });
+
   // ---------- location ----------
   // Fresh fix on start, on return to the app, and on the "update location" button.
   // Android often pauses watchPosition in the background and never resumes it, so we restart it.
@@ -312,6 +370,7 @@ import {
     $('#app').hidden = true;
     $('#modes').hidden = $('#searchbar').hidden = true;
     $('nav').hidden = true;
+    $('#events').hidden = true;
   }
   async function saveKey(value) {
     state.key = value.trim();
@@ -320,6 +379,7 @@ import {
     $('#app').hidden = false;
     $('nav').hidden = false;
     render();
+    renderEvents();
     await boot();
   }
   $('#keyform').addEventListener('submit', e => {
@@ -340,13 +400,16 @@ import {
   // Only calls the API while the app is on screen. Locked phone, other app or
   // background tab = no calls. Coming back refreshes at once if the data is stale.
   setInterval(() => { if (!document.hidden) state.open.forEach(refreshBoard); }, 30000);
+  // Alerts: the 15 min cache decides whether this actually calls AT; re-render so ended events drop off
+  setInterval(() => { if (!document.hidden) { loadAlerts(); renderEvents(); } }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    if (state.key) locate();
+    if (state.key) { locate(); loadAlerts(); renderEvents(); }
     state.open.forEach(k => { if (Date.now() - (state.boards.get(k)?.at || 0) > 30000) refreshBoard(k); });
   });
 
   async function boot() {
+    loadAlerts();
     try { await loadStatic(); render(); }
     catch (e) { if (state.key) status(`Can't reach Auckland Transport right now (${e.message}).`, 'err'); }
   }
@@ -354,5 +417,5 @@ import {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   try { localStorage.removeItem('at.apiBase'); } catch {}
   locate();
-  if (state.key) { render(); boot(); } else askForKey();
+  if (state.key) { render(); renderEvents(); boot(); } else askForKey();
 }

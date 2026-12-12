@@ -291,3 +291,98 @@ export function topDestinations(trips, n = 3) {
   for (const t of trips) if (t.headsign) count.set(t.headsign, (count.get(t.headsign) || 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([h]) => h);
 }
+
+// ---------- event alerts (AT service alerts) ----------
+// AT has no event field. Events show up as bus stop closure or detour alerts
+// (cause OTHER_CAUSE, sometimes CONSTRUCTION) whose wording names the event.
+const EVENT_WORDS = /\b(event|match|concert|festival|parade|taking place|takes place)\b/i;
+const NOT_EVENT = /roadworks?|road inspections?|\bworks\b|upgrade project|permanent|service cancellation|trip cancel|ferry|ferries/i;
+const EVENT_WINDOW_SEC = 7 * 86400;
+
+const altText = t => {
+  const tr = t?.translation;
+  const first = Array.isArray(tr) ? tr.find(x => x && typeof x.text === 'string' && x.text.trim()) : null;
+  return first ? first.text.trim() : '';
+};
+
+export function isEventAlert(alert) {
+  if (!alert || typeof alert !== 'object') return false;
+  if (alert.cause !== 'OTHER_CAUSE' && alert.cause !== 'CONSTRUCTION') return false;
+  // Header and first paragraph only: the stop lists further down name places ("Ferry Terminal", "Event Cinemas")
+  const text = `${altText(alert.header_text)}\n${altText(alert.description_text).split(/\n/)[0]}`;
+  return EVENT_WORDS.test(text) && !NOT_EVENT.test(text);
+}
+
+function eventVenue(header) {
+  const i = header.lastIndexOf(' - ');
+  return (i >= 0 ? header.slice(i + 3) : '').trim();
+}
+
+function eventTitle(desc, venue, header) {
+  const first = desc.split(/\n/)[0].replace(/\s+/g, ' ').trim();
+  const m = first.match(/^(?:The )?(.+?) (?:is|are) taking place\b/i) || first.match(/^(?:The )?(.+?) takes place\b/i);
+  if (m && !/^there$/i.test(m[1]) && !/^an? event$/i.test(m[1])) return m[1].trim();
+  return venue ? `Event at ${venue}` : (header || 'Event');
+}
+
+// The period that is running now, else the next one to start. Open end (0) counts as running once started.
+function pickPeriod(periods, nowSec) {
+  const ps = (Array.isArray(periods) ? periods : [])
+    .map(p => ({ start: Number(p?.start) || 0, end: Number(p?.end) || 0 }))
+    .filter(p => p.start > 0 && (p.end === 0 || p.end > nowSec))
+    .sort((a, b) => a.start - b.start);
+  return ps[0] || null;
+}
+
+// AT service alerts response -> events that are on now or start within 7 days, soonest first.
+export function normaliseEventAlerts(json, nowSec) {
+  const entities = json?.response?.entity;
+  if (!Array.isArray(entities)) return [];
+  const out = [], seen = new Set();
+  for (const e of entities) {
+    try {
+      const a = e?.alert;
+      if (!isEventAlert(a)) continue;
+      const p = pickPeriod(a.active_period, nowSec);
+      if (!p || p.start > nowSec + EVENT_WINDOW_SEC) continue;
+      const header = altText(a.header_text);
+      const venue = eventVenue(header);
+      const title = eventTitle(altText(a.description_text), venue, header);
+      const k = `${title}|${p.start}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ id: String(e.id ?? k), title, venue, start: p.start, end: p.end, openEnded: p.end === 0 });
+    } catch { /* skip a malformed alert */ }
+  }
+  return out.sort((x, y) => x.start - y.start || x.title.localeCompare(y.title));
+}
+
+const NZ_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Pacific/Auckland', year: 'numeric', month: 'short', day: 'numeric', weekday: 'short',
+  hour: 'numeric', minute: '2-digit', hourCycle: 'h23',
+});
+function nzParts(sec) {
+  const p = Object.fromEntries(NZ_PARTS.formatToParts(new Date(sec * 1000)).map(x => [x.type, x.value]));
+  return { day: Number(p.day), year: Number(p.year), mon: p.month, wd: p.weekday, h: Number(p.hour) % 24, m: Number(p.minute),
+    ord: Date.UTC(Number(p.year), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(p.month), Number(p.day)) / 86400000 };
+}
+const clock = p => `${p.h % 12 || 12}${p.m ? ':' + String(p.m).padStart(2, '0') : ''}${p.h < 12 ? 'am' : 'pm'}`;
+function dayLabel(p, now) {
+  return p.ord === now.ord ? 'Today' : p.ord === now.ord + 1 ? 'Tomorrow' : `${p.wd} ${p.day} ${p.mon}`;
+}
+
+// "Today 3:30pm to 8pm", "Tomorrow 4pm to 11:59pm", "Thu 17 Dec 4pm to 11:59pm", "Thu 31 Dec 10pm to Fri 1 Jan 2am", all NZ time.
+export function formatEventWhen(startSec, endSec, nowSec) {
+  const s = nzParts(startSec), n = nzParts(nowSec);
+  const head = `${dayLabel(s, n)} ${clock(s)}`;
+  if (!endSec || endSec <= startSec) return `${dayLabel(s, n)} from ${clock(s)}`;
+  const e = nzParts(endSec);
+  return e.ord === s.ord ? `${head} to ${clock(e)}` : `${head} to ${dayLabel(e, n)} ${clock(e)}`;
+}
+
+// Stored events, trimmed to what is still relevant at nowSec: not ended, starting within 7 days.
+// Open-ended alerts (no end time) are dropped 12 hours after they start.
+export function currentEvents(events, nowSec) {
+  if (!Array.isArray(events)) return [];
+  return events.filter(e => e && e.start <= nowSec + EVENT_WINDOW_SEC && (e.end ? e.end > nowSec : e.start + 12 * 3600 > nowSec));
+}
