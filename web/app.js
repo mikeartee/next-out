@@ -294,6 +294,17 @@ import {
   $('#relocate').addEventListener('click', () => { locate(); });
   window.addEventListener('hashchange', () => { state.view = location.hash.slice(1) || 'nearby'; render(); });
   $('#q').addEventListener('input', render);
+  // Filter pills: drop the icons (never clip a pill) when the labels need the room, e.g. narrow screen or enlarged text
+  const modesEl = $('#modes');
+  const fitModes = () => {
+    if (modesEl.hidden) return;
+    modesEl.classList.remove('noico');
+    const tight = () => [...modesEl.children].some(b => b.scrollWidth > b.clientWidth) || modesEl.scrollWidth > modesEl.clientWidth;
+    if (tight()) modesEl.classList.add('noico');
+  };
+  if (window.ResizeObserver) new ResizeObserver(fitModes).observe(modesEl);
+  window.addEventListener('resize', fitModes);
+  document.fonts?.ready.then(fitModes);
   // ---------- key ----------
   function askForKey(msg) {
     $('#keymsg').textContent = msg || '';

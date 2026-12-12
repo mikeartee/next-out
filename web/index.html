@@ -50,12 +50,11 @@ button{font:inherit;color:inherit}
 #relocate{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid #3d6a94;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
 #relocate.busy svg{animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #modes,#searchbar{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
-#modes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#modes::-webkit-scrollbar{display:none}#modes button{flex:none}
-#modes button{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
-#modes button:has(.ico){display:inline-flex;align-items:center;gap:5px}
-#modes .ico{width:20px;height:20px;flex:none}
-@media (max-width:380px){#modes{gap:4px}#modes button{padding:0 9px;font-size:14px}#modes button:has(.ico){gap:4px}#modes .ico{width:18px;height:18px}}
-@media (max-width:340px){#modes button{padding:0 7px}}
+#modes{flex-wrap:nowrap;gap:clamp(3px,1vw,6px)}
+#modes button{flex:0 1 auto;min-width:0;white-space:nowrap;min-height:40px;padding:0 clamp(6px,2.4vw,12px);font-size:clamp(13px,4.1vw,16px);border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
+#modes button:has(.ico){display:inline-flex;align-items:center;gap:clamp(3px,1.1vw,5px)}
+#modes .ico{width:clamp(16px,5vw,20px);height:clamp(16px,5vw,20px);flex:none}
+#modes.noico .ico{display:none}
 #modes button[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
 #q{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:0}
 </style>
