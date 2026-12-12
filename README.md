@@ -9,6 +9,7 @@ A phone-first web app for Auckland public transport: finds the stops and station
 - **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked buses, from AT's vehicle feed. It's best-effort: bus values do vary (empty, many seats, few seats), but their accuracy is unverified, and they can lag or be missing. Trains and ferries don't show it. AT's feed does carry `occupancy_status` for trains, but a live sample only ever reported empty or many seats, and during an event the train values read low while the trains were clearly full, so they can't be trusted. Ferries are left out too.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
+- **Events**: a banner above the bottom nav lists events in the next 7 days from AT's service alerts: what, where, and when it starts and ends (NZ time). Tap it to see them all; the cross hides it until you reopen the app.
 - **Walk there**: opens walking directions to the stop.
 - Installable as a PWA (Add to Home Screen). No server: the app talks to AT directly.
 
@@ -53,9 +54,17 @@ https://api.at.govt.nz/gtfs/v3/routes                      cached 24 h
 https://api.at.govt.nz/gtfs/v3/stops/{id}/stoptrips?filter[date]=YYYY-MM-DD&filter[start_hour]=H
 https://api.at.govt.nz/realtime/legacy/tripupdates?tripid=a,b,c
 https://api.at.govt.nz/realtime/legacy/vehiclelocations?tripid=a,b,c   how full (occupancy_status)
+https://api.at.govt.nz/realtime/legacy/servicealerts   event banner, cached 15 min
 ```
 
-Tested against the live API on 4 Dec 2026. Stop mode comes from AT's `vehicle_type`; one `stoptrips` call returns about three hours of departures.
+Tested against the live API on 12 Dec 2026. Stop mode comes from AT's `vehicle_type`; one `stoptrips` call returns about three hours of departures.
+
+What counts as an event: AT has no event field. Events appear as bus stop closure or detour alerts (cause `OTHER_CAUSE`, sometimes `CONSTRUCTION`) whose wording names the event, for example "The Auckland FC vs Sydney FC match is taking place" or "There is an event taking place at Spark Arena". The app looks for event wording (event, match, concert, festival, parade, taking place) in the header and first paragraph, and skips roadworks, road inspections, permanent closures, trip and ferry cancellations. Limits:
+
+- Only events that disrupt bus stops appear. There is no train specific data, and an event with no AT alert won't show.
+- Start and end come from the alert's active period. "Until the end of daily services" has no clock end, so AT's end (often 11:59pm) is shown as given. The alert's wording and its period can occasionally differ.
+- Unusual wording can be missed, and a few non-events could slip through.
+- The feed is fetched at most every 15 minutes, only while the app is on screen. The last good copy is kept on the device; a failed fetch is silent.
 
 Quirks the app handles:
 

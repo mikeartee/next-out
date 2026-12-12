@@ -33,7 +33,43 @@ const HEADSIGN = { 'RED-1': 'Southbank', 'GRN-1': 'Westfield Hills', 'IN-1': 'In
 const pad = n => String(n).padStart(2, '0');
 const hms = s => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:00`;
 
+// Service alerts in the real AT shape (trimmed): events plus alerts that are not events.
+// Times are real epoch seconds; ALERTS_NOW is Sat 12 Dec 2026, 2:26pm in Auckland.
+export const ALERTS_NOW = 1797041000;
+const tr = text => ({ translation: [{ text, language: 'en' }] });
+const alertEntity = (id, cause, effect, header, desc, periods) => ({ id, timestamp: '1797043223', alert: {
+  cause, effect, header_text: tr(header), ...(desc ? { description_text: tr(desc) } : {}),
+  active_period: periods.map(([start, end]) => ({ start, end })), informed_entity: [{ route_id: 'X-1' }] } });
+const STOPS_LINE = 'Buses will not stop at:\n• Stop 1001 - Example Road\nUse Journey Planner to find other stops nearby.';
+export const ALERTS = { status: 'OK', error: null, response: { header: { timestamp: '1797043223' }, entity: [
+  alertEntity('ev-fc', 'OTHER_CAUSE', 'NO_SERVICE', 'Stop skipped: Routes 67A and 74 - Go Media Stadium, Penrose',
+    `The Auckland FC vs Sydney FC match is taking place on Saturday 12 December at Go Media Stadium. From 3:30pm to 8pm, ${STOPS_LINE}`, [[1797042600, 1797058800]]),
+  alertEntity('ev-spark', 'OTHER_CAUSE', 'NO_SERVICE', 'Detour: Routes 27H, 27W, 76 and TMK - Spark Arena',
+    `There is an event taking place at Spark Arena on Saturday 12 December. From 8pm until the end of daily services, buses will detour and will not stop at:\n• Stop 7019 - Commerce Street`, [[1797058800, 1797073140]]),
+  alertEntity('ev-spark-late', 'OTHER_CAUSE', 'NO_SERVICE', 'Detour: Routes 27H, 27W, 76 and TMK - Spark Arena',
+    'There is an event taking place at Spark Arena on Sunday 20 December. From 8pm until the end of daily services, buses will detour.', [[1797750000, 1797764340]]),
+  alertEntity('ev-park', 'OTHER_CAUSE', 'NO_SERVICE', 'Detour: Routes 70, 75, 781 and INN - Auckland Domain',
+    'Christmas in the Park is taking place in Auckland Domain on Saturday 12 December. From 4pm to 11pm, routes 70, 75, 781 and INN will be detoured, which may cause delays.', [[1797044400, 1797069600]]),
+  alertEntity('ev-parade', 'OTHER_CAUSE', 'DETOUR', 'Detour: Routes 72C, 72M and 711 - Picton Street, Howick',
+    'Howick Christmas Parade takes place on Picton Street, and Cook Street on Sunday 13 December, between 9:00am and 4:30pm.\n\nRoutes 72C and 72M will detour.', [[1797105600, 1797129000]]),
+  alertEntity('ev-eden', 'OTHER_CAUSE', 'NO_SERVICE', 'Detour: Routes 24B and 24R - Eden Park',
+    'There is an event taking place at Eden Park on Thursday 17 December. From 4pm to 11:59pm, routes 24B and 24R will be detoured, which may cause delays.', [[1797476400, 1797505140]]),
+  alertEntity('ev-mara', 'CONSTRUCTION', 'NO_SERVICE', 'Detour: Routes 738 and 739 - Maraetai ',
+    `There is an event in Maraetai on Sunday 21 February, from 7:30am to 11:30am. Buses will detour and will not stop at:\n• Stop 2140 – Maraetai Park.`, [[1803148200, 1803162600]]),
+  alertEntity('no-roadworks', 'CONSTRUCTION', 'NO_SERVICE', 'Stops skipped: Route 65 - Green Lane East, Remuera',
+    'There are roadworks on Green Lane East in Remuera on 23 January and 26 January, between 8am and 5pm. ' + STOPS_LINE, [[1800644400, 1800676800]]),
+  alertEntity('no-inspect', 'OTHER_CAUSE', 'NO_SERVICE', 'Detour: Route 364 - Brylee Drive, Conifer Grove',
+    'There are planned road inspections on Brylee Drive from Monday 20 September until further notice. Route 364 buses will detour.', [[1789819260, 1797764340]]),
+  alertEntity('no-closure', 'OTHER_CAUSE', 'NO_SERVICE', 'Bus Stop Closure 7320 - Kelly Tarltons',
+    'Bus stop 7320 is closed. An update will be provided when a temporary replacement bus stop has been set up.', [[1794963600, null]]),
+  alertEntity('no-trip', 'OTHER_CAUSE', 'NO_SERVICE', 'Service Cancellation for Route MTIA-209 [Schedule Start: 12-12-2026 17:40:00 - Schedule End: 12-12-2026 18:20:00 ]',
+    null, [[1797050400, 1797052800]]),
+  alertEntity('no-ferry', 'OTHER_CAUSE', 'REDUCED_SERVICE', 'Cancellations: Devonport Ferry',
+    'The following Devonport ferry services are cancelled because of fuelling issues:\n\n• Downtown to Devonport: 3:30pm', [[1797037920, 1797048000]]),
+] } };
+
 export function mock(path, search) {
+  if (path === '/realtime/legacy/servicealerts') return ALERTS;
   const q = new URLSearchParams(search);
   if (path === '/gtfs/v3/stops') {
     return { data: STOPS.map(([id, code, name, lat, lon, type, parent, plat]) => ({
