@@ -226,3 +226,10 @@ test('currentEvents drops ended, far future and stale open-ended events', () => 
   assert.deepEqual(L.currentEvents(ev, NOW).map(e => e.id), ['now', 'open']);
   assert.deepEqual(L.currentEvents(null, NOW), []);
 });
+
+test('eventsCollapsed holds only while every current event was seen at collapse time', () => {
+  assert.equal(L.eventsCollapsed([{ id: 'a' }, { id: 'b' }], ['a', 'b', 'old']), true);
+  assert.equal(L.eventsCollapsed([{ id: 'a' }, { id: 'new' }], ['a']), false);
+  assert.equal(L.eventsCollapsed([], ['a']), false);
+  assert.equal(L.eventsCollapsed([{ id: 'a' }], null), false);
+});

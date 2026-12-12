@@ -1,7 +1,7 @@
 import {
   buildPlaces, nearest, searchPlaces, normaliseStop, normaliseRoute, normaliseStopTrip,
   parseTripUpdates, buildBoard, tripWindows, parseOccupancy, occupancyInfo, hasOccupancy, topDestinations, aucklandNow, fmtDist, fmtClock,
-  normaliseEventAlerts, currentEvents, formatEventWhen,
+  normaliseEventAlerts, currentEvents, eventsCollapsed, formatEventWhen,
 } from './lib.js';
 
 {
@@ -35,8 +35,8 @@ import {
     alertsLoading: false,
     evOpen: false,
   };
-  let evDismissed = [];
-  try { evDismissed = JSON.parse(sessionStorage.getItem('at.evdismissed') || '[]'); } catch { /* session storage unavailable */ }
+  let evCollapsed = [];
+  try { evCollapsed = JSON.parse(localStorage.getItem('at.evcollapsed') || '[]'); } catch { /* storage unavailable */ }
 
   const AT_API = 'https://api.at.govt.nz';
   const ALERTS_TTL = 15 * 60e3; // service alerts: at most one fetch per 15 min
@@ -258,15 +258,22 @@ import {
   function renderEvents() {
     const box = $('#events');
     const nowSec = Math.floor(Date.now() / 1000);
-    const evs = currentEvents(state.alerts.events, nowSec).filter(e => !evDismissed.includes(e.id));
+    const evs = currentEvents(state.alerts.events, nowSec);
     if (!state.key || !evs.length) { box.hidden = true; document.documentElement.style.removeProperty('--ev-h'); return; }
     const when = e => formatEventWhen(e.start, e.end, nowSec);
     const [first] = evs;
     $('#evtoggle').innerHTML = `<span class="evtag">EVENT</span><span class="evtxt"><strong>${esc(first.title)}</strong>
       <small>${[first.venue, when(first)].filter(Boolean).map(esc).join(' · ')}</small>${evs.length > 1 ? `<small class="evmore">${evs.length} events this week</small>` : ''}</span><span class="evchev" aria-hidden="true"></span>`;
     $('#evlist').innerHTML = evs.map(e => `<li><strong>${esc(e.title)}</strong><small>${esc(e.venue)}</small><small>${esc(when(e))}</small></li>`).join('');
+    const collapsed = eventsCollapsed(evs, evCollapsed);
     $('#evtoggle').setAttribute('aria-expanded', state.evOpen);
     $('#evlist').hidden = !state.evOpen;
+    $('#evwrap').hidden = collapsed;
+    const chip = $('#evchip');
+    chip.hidden = !collapsed;
+    chip.setAttribute('aria-label', `Show ${evs.length} ${evs.length === 1 ? 'event' : 'events'}`);
+    $('#evchipn').textContent = `Events (${evs.length})`;
+    box.classList.toggle('collapsed', collapsed);
     box.hidden = false;
     measureBars();
   }
@@ -281,12 +288,15 @@ import {
   if (window.ResizeObserver) { const ro = new ResizeObserver(measureBars); ro.observe($('nav')); ro.observe($('#events')); }
   window.addEventListener('resize', measureBars);
   $('#evtoggle').addEventListener('click', () => { state.evOpen = !state.evOpen; renderEvents(); });
-  $('#evclose').addEventListener('click', () => {
-    evDismissed = [...new Set([...evDismissed, ...currentEvents(state.alerts.events, Date.now() / 1000).map(e => e.id)])];
-    try { sessionStorage.setItem('at.evdismissed', JSON.stringify(evDismissed)); } catch { /* ignore */ }
+  function setCollapsed(on) {
+    const ids = currentEvents(state.alerts.events, Date.now() / 1000).map(e => e.id);
+    evCollapsed = on ? [...new Set([...evCollapsed, ...ids])] : evCollapsed.filter(id => !ids.includes(id));
+    try { localStorage.setItem('at.evcollapsed', JSON.stringify(evCollapsed.slice(-50))); } catch { /* ignore */ }
     state.evOpen = false;
     renderEvents();
-  });
+  }
+  $('#evclose').addEventListener('click', () => { setCollapsed(true); $('#evchip').focus(); });
+  $('#evchip').addEventListener('click', () => { setCollapsed(false); $('#evtoggle').focus(); });
 
   // ---------- location ----------
   // Fresh fix on start, on return to the app, and on the "update location" button.
