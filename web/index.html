@@ -35,6 +35,11 @@ button{font:inherit;color:inherit}
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-train" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1.5a6 6 0 0 1 6 6V15.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5V7.5a6 6 0 0 1 6-6ZM9.5 5.5a1 1 0 0 0-1 1v3.5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1ZM9 13.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM15 13.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"/><path d="M7.3 19.2H9L3.8 23.4H2.1ZM15 19.2h1.7l5.2 4.2h-1.7ZM6.1 20.2h11.8l1.25 1H4.85ZM3.6 22.2h16.8l1.25 1H2.35Z"/></symbol>
+<symbol id="i-bus" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9 1.5h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1ZM5.5 5.5h13A2.5 2.5 0 0 1 21 8v12H3V8a2.5 2.5 0 0 1 2.5-2.5ZM6.5 8a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1ZM7.5 14.8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM16.5 14.8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM5 20h3.5v2.5H5ZM15.5 20H19v2.5h-3.5Z"/></symbol>
+<symbol id="i-ferry" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10 3.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V7H10ZM7 8h10a1 1 0 0 1 1 1v3.5H6V9a1 1 0 0 1 1-1ZM8 9v2h3.2V9ZM12.8 9v2H16V9ZM2 13.5h20l-3 5.5a1.5 1.5 0 0 1-1.3.8H6.3A1.5 1.5 0 0 1 5 19ZM1.5 21.6a1 1 0 0 1 1-1h6a1 1 0 0 1 0 2h-6a1 1 0 0 1-1-1ZM11.5 21.6a1 1 0 0 1 1-1h9a1 1 0 0 1 0 2h-9a1 1 0 0 1-1-1Z"/></symbol>
+</svg>
 
 <style>
 .top{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
@@ -44,8 +49,10 @@ button{font:inherit;color:inherit}
 .loc{display:flex;align-items:center;gap:8px;margin-top:4px}.loc p{flex:1;margin:0}
 #relocate{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid #3d6a94;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
 #relocate.busy svg{animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-#modes,#searchbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-#modes button{min-height:40px;padding:0 16px;border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
+#modes,#searchbar{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+#modes button{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid #3d6a94;background:transparent;color:#fff;cursor:pointer}
+#modes button:has(.ico){display:inline-flex;align-items:center;gap:5px}
+#modes .ico{width:20px;height:20px;flex:none}
 #modes button[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
 #q{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:0}
 </style>
@@ -56,8 +63,8 @@ button{font:inherit;color:inherit}
     <button id="relocate" type="button" aria-label="Update my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
   </div>
   <div id="modes" role="group" aria-label="Filter by mode">
-    <button data-mode="all">All</button><button data-mode="train">Trains</button>
-    <button data-mode="bus">Buses</button><button data-mode="ferry">Ferries</button>
+    <button data-mode="all">All</button><button data-mode="train"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-train"/></svg>Trains</button>
+    <button data-mode="bus"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bus"/></svg>Buses</button><button data-mode="ferry"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-ferry"/></svg>Ferries</button>
   </div>
   <div id="searchbar" hidden><input id="q" type="search" placeholder="Stop name or number" autocomplete="off" aria-label="Search stops"></div>
 </header>
@@ -79,6 +86,7 @@ main{max-width:720px;margin:0 auto;padding:12px}
 .place header{display:flex;align-items:center}
 .row{flex:1;display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;padding:14px;cursor:pointer;min-height:64px}
 .glyph{flex:none;width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--bus)}
+.glyph .ico{width:24px;height:24px;display:block}
 .glyph.m-train{background:var(--train);color:#1a1200}.glyph.m-ferry{background:var(--ferry)}
 .nm strong{display:block;font-weight:600}.nm small{color:var(--muted);font-size:13px}
 .nm .to{display:block;color:var(--ink);font-size:13px;margin-top:1px}.nm .to:empty{display:none}

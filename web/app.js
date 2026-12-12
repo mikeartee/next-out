@@ -120,6 +120,7 @@ import {
   }
 
   // ---------- rendering ----------
+  const modeIcon = (m) => `<svg class="ico" aria-hidden="true" focusable="false"><use href="#i-${m === 'train' || m === 'ferry' ? m : 'bus'}"/></svg>`;
   const MODE_LABEL = { train: 'Train', bus: 'Bus', ferry: 'Ferry' };
 
   function boardHTML(key) {
@@ -174,7 +175,7 @@ import {
     return `<article class="place" data-key="${esc(p.key)}">
       <header>
         <button class="row" data-act="toggle" aria-expanded="${isOpen}">
-          <span class="glyph m-${esc(p.mode)}" aria-hidden="true">${p.mode === 'train' ? 'T' : p.mode === 'ferry' ? 'F' : 'B'}</span>
+          <span class="glyph m-${esc(p.mode)}" aria-hidden="true">${modeIcon(p.mode)}</span>
           <span class="nm"><strong>${esc(p.name)}</strong>
             <small>${esc(MODE_LABEL[p.mode])}${p.code ? ' · Stop ' + esc(p.code) : ''}${p.dist != null ? ' · ' + fmtDist(p.dist) : ''}</small>
             <small class="to">${destsText(p.key)}</small></span>
