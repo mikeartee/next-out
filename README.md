@@ -9,7 +9,7 @@ A phone-first web app for Auckland public transport: finds the stops and station
 - **How full**: a three-bar seats indicator (Seats, Few seats, Standing, Full) on live-tracked buses, from AT's vehicle feed. It's best-effort: bus values do vary (empty, many seats, few seats), but their accuracy is unverified, and they can lag or be missing. Trains and ferries don't show it. AT's feed does carry `occupancy_status` for trains, but a live sample only ever reported empty or many seats, and during an event the train values read low while the trains were clearly full, so they can't be trusted. Ferries are left out too.
 - **Favourites**: star any stop; stored on the device.
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
-- **Events**: a banner above the bottom nav lists events in the next 7 days from AT's service alerts: what, where, and when it starts and ends (NZ time). Tap it to see them all; the cross hides it until you reopen the app.
+- **Events**: a banner above the bottom nav lists events in the next 7 days from AT's service alerts: what, where, and when it starts and ends (NZ time). Tap it to see them all; the cross collapses it to a small Events chip that you can tap to reopen. New events expand it again.
 - **Walk there**: opens walking directions to the stop.
 - Installable as a PWA (Add to Home Screen). No server: the app talks to AT directly.
 

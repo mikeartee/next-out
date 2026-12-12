@@ -386,3 +386,8 @@ export function currentEvents(events, nowSec) {
   if (!Array.isArray(events)) return [];
   return events.filter(e => e && e.start <= nowSec + EVENT_WINDOW_SEC && (e.end ? e.end > nowSec : e.start + 12 * 3600 > nowSec));
 }
+
+// A collapsed banner stays collapsed only while every current event was already seen at collapse time
+export function eventsCollapsed(events, collapsedIds) {
+  return Array.isArray(events) && events.length > 0 && Array.isArray(collapsedIds) && events.every(e => collapsedIds.includes(e.id));
+}

@@ -153,6 +153,11 @@ details#cfg summary{cursor:pointer;min-height:44px;display:flex;align-items:cent
 .evtxt small{display:block;color:var(--muted);font-size:13px;line-height:1.3}.evtxt .evmore{color:var(--ink);font-weight:600}
 .evchev{flex:none;width:12px;height:12px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-135deg);margin:0 4px}
 #evtoggle[aria-expanded=true] .evchev{transform:rotate(45deg)}
+#events.collapsed{background:none;border:0;box-shadow:none;pointer-events:none;align-items:flex-end}
+#evchip{pointer-events:auto;position:relative;display:flex;align-items:center;gap:8px;margin:0 12px 6px;padding:5px 12px;min-height:30px;border:1px solid var(--line);border-top:3px solid var(--train);border-radius:16px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.2);max-width:calc(100% - 24px)}
+#evchip[hidden]{display:none}
+#evchip::before{content:"";position:absolute;left:-6px;right:-6px;top:-14px;bottom:-6px}
+#evchip .evchev{transform:rotate(-135deg);margin:0 0 -3px}
 #evclose{flex:none;width:48px;min-height:48px;align-self:center;border:0;background:none;font-size:24px;line-height:1;color:var(--muted);cursor:pointer}
 .evlist{list-style:none;margin:0;padding:0 12px;max-height:min(45vh,320px);min-height:0;flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
 .evlist li{padding:10px 0;border-bottom:1px solid var(--line)}.evlist li:last-child{border-bottom:0}
@@ -164,13 +169,14 @@ nav button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--na
 button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--train);outline-offset:2px}
 </style>
 <aside id="events" aria-label="Upcoming events" hidden>
-  <div class="evwrap">
+  <div class="evwrap" id="evwrap">
     <ul id="evlist" class="evlist" hidden></ul>
     <div class="evbar">
       <button id="evtoggle" type="button" aria-expanded="false" aria-controls="evlist"></button>
-      <button id="evclose" type="button" aria-label="Hide events for now">&times;</button>
+      <button id="evclose" type="button" aria-label="Collapse events">&times;</button>
     </div>
   </div>
+  <button id="evchip" type="button" hidden><span class="evtag">EVENT</span><span id="evchipn"></span><span class="evchev" aria-hidden="true"></span></button>
 </aside>
 <nav aria-label="Views">
   <button data-view="nearby">Nearby</button>
