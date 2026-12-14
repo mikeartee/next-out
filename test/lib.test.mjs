@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../web/lib.js';
 import { mock, ALERTS, ALERTS_NOW } from './mock.mjs';
+import { demoApi, DEMO_POS } from '../web/demo.js';
 
 const stops = mock('/gtfs/v3/stops').data.map(L.normaliseStop);
 const routes = new Map(mock('/gtfs/v3/routes').data.map(L.normaliseRoute).map(r => [r.id, r]));
@@ -232,4 +233,81 @@ test('eventsCollapsed holds only while every current event was seen at collapse 
   assert.equal(L.eventsCollapsed([{ id: 'a' }, { id: 'new' }], ['a']), false);
   assert.equal(L.eventsCollapsed([], ['a']), false);
   assert.equal(L.eventsCollapsed([{ id: 'a' }], null), false);
+});
+
+// ---------- demo mode ----------
+// Wednesday 14:07:30 NZ time, so the next three hours stay on the same day
+const DEMO_NOW = Date.parse('2026-12-09T14:07:30+13:00');
+const demoStops = () => demoApi('/gtfs/v3/stops', DEMO_NOW).data.map(L.normaliseStop);
+const demoRoutes = () => new Map(demoApi('/gtfs/v3/routes', DEMO_NOW).data.map(L.normaliseRoute).map(r => [r.id, r]));
+
+test('demo stops and routes parse, cover every mode, group platforms and sit near the demo position', () => {
+  const dplaces = L.buildPlaces(demoStops());
+  for (const mode of ['train', 'bus', 'ferry']) assert.ok(L.nearest(dplaces, DEMO_POS.lat, DEMO_POS.lon, { mode }).length > 0, mode);
+  const brit = dplaces.find(p => p.name === 'Britomart Train Station');
+  assert.equal(brit.stopIds.length, 3);
+  assert.equal(brit.mode, 'train');
+  assert.ok(dplaces.every(p => p.key.startsWith('demo-')));
+  assert.deepEqual([...demoRoutes().values()].map(r => r.mode).filter((m, i, a) => a.indexOf(m) === i).sort(), ['bus', 'ferry', 'train']);
+});
+
+test('demo departures are relative to now, with live, timetable, delayed and cancelled trips', () => {
+  const nowSec = L.aucklandNow(new Date(DEMO_NOW)).secOfDay;
+  const routes = demoRoutes();
+  let live = 0, timetable = 0, late = 0, cancelledTrips = 0, hidden = 0;
+  for (const stop of demoStops().filter(s => s.type === 0)) {
+    const trips = demoApi(`/gtfs/v3/stops/${stop.id}/stoptrips?filter[date]=2026-12-09&filter[start_hour]=14`, DEMO_NOW).data.map(r => L.normaliseStopTrip(r, stop.id));
+    assert.ok(trips.length > 0, stop.id);
+    assert.ok(trips.every(t => t.schedSec >= nowSec - 120 && t.schedSec <= nowSec + 181 * 60));
+    const ids = trips.map(t => t.tripId);
+    const rt = L.parseTripUpdates(demoApi('/realtime/legacy/tripupdates?tripid=' + ids.join(','), DEMO_NOW));
+    cancelledTrips += [...rt.values()].filter(r => r.cancelled).length;
+    const board = L.buildBoard(trips, rt, routes, nowSec, { limit: 100 });
+    hidden += trips.length - board.length > 0 ? 1 : 0;
+    assert.ok(board.every(r => r.minsAway >= 0 && !rt.get(r.tripId)?.cancelled));
+    assert.ok(board[0].minsAway <= 20, `${stop.id} next departure ${board[0].minsAway} min`);
+    live += board.filter(r => r.live).length; timetable += board.filter(r => !r.live).length; late += board.filter(r => r.delay > 0).length;
+  }
+  assert.ok(live > 0 && timetable > 0 && late > 0 && cancelledTrips > 0 && hidden > 0);
+});
+
+test('demo departures move with the clock and keep their trip ids', () => {
+  const ids = t => demoApi('/gtfs/v3/stops/demo-7002/stoptrips?filter[start_hour]=14', t).data.map(r => r.attributes.trip_id);
+  const a = ids(DEMO_NOW), b = ids(DEMO_NOW + 5 * 60e3);
+  assert.ok(a.filter(id => b.includes(id)).length > a.length / 2);
+  assert.deepEqual(demoApi('/gtfs/v3/stops/demo-7002/stoptrips?filter[start_hour]=13', DEMO_NOW).data, []); // not the current hour
+});
+
+test('demo stoptrips just after midnight use the previous-day window', () => {
+  const night = Date.parse('2026-12-09T00:10:00+13:00');
+  const w = L.tripWindows(L.aucklandNow(new Date(night)));
+  const trips = demoApi(`/gtfs/v3/stops/demo-7002/stoptrips?filter[start_hour]=${w[0].hour}`, night).data.map(r => L.normaliseStopTrip(r, 'demo-7002'));
+  assert.ok(trips.length > 0);
+  const shifted = trips.map(t => t.schedSec + w[0].shiftSec);
+  assert.ok(shifted.every(s => s >= 9 * 60 && s < 4 * 3600));
+});
+
+test('demo bus occupancy parses with several levels; only tracked trips get it', () => {
+  const ids = [];
+  for (const id of ['demo-7001', 'demo-7002', 'demo-7003', 'demo-7004', 'demo-7005', 'demo-7006'])
+    ids.push(...demoApi(`/gtfs/v3/stops/${id}/stoptrips?filter[start_hour]=14`, DEMO_NOW).data.map(r => r.attributes.trip_id));
+  const occ = L.parseOccupancy(demoApi('/realtime/legacy/vehiclelocations?tripid=' + ids.join(','), DEMO_NOW));
+  assert.ok(occ.size > 0 && occ.size < ids.length);
+  assert.ok(new Set([...occ.values()].map(c => L.occupancyInfo(c).level)).size >= 3);
+});
+
+test('demo events are accepted by the event parser, sample-labelled and inside the 7 day window', () => {
+  const nowSec = Math.floor(DEMO_NOW / 1000);
+  const evs = L.normaliseEventAlerts(demoApi('/realtime/legacy/servicealerts', DEMO_NOW), nowSec);
+  assert.equal(evs.length, 3);
+  assert.ok(evs.every(e => /^Sample /.test(e.title) && e.venue && e.start >= nowSec && e.start <= nowSec + 7 * 86400 && e.end > e.start));
+  assert.deepEqual(evs.map(e => e.start), [...evs.map(e => e.start)].sort((a, b) => a - b));
+  // a day later the first one is still current or gone, and the rest move with the clock
+  const later = L.normaliseEventAlerts(demoApi('/realtime/legacy/servicealerts', DEMO_NOW + 86400e3), nowSec + 86400);
+  assert.equal(later.length, 3);
+  assert.notEqual(later[0].start, evs[0].start);
+});
+
+test('demo api rejects unknown paths', () => {
+  assert.throws(() => demoApi('/nope', DEMO_NOW), { status: 404 });
 });
