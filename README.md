@@ -47,6 +47,26 @@ node --test test/lib.test.mjs
 
 Browsers allow GPS on `localhost` and HTTPS sites only.
 
+## Design notes
+
+What I decided while building this, and why.
+
+- **No backend.** The browser calls AT directly with a key you supply. It is kept in localStorage and sent only to `api.at.govt.nz`. That means no server cost and no secrets in the repo, but every user needs their own key. So there is a demo mode (`web/demo.js`) with sample data. It doesn't read the key or the real caches, and it makes no network requests.
+- **Quota.** AT's free tier is 35,000 calls a week. The app polls only while the page is visible and only for stops you've opened. Stops and routes are cached for 24 h, destination hints for 24 h (30 min if empty, 5 min back-off after a failure), and service alerts are fetched at most every 15 min.
+- **Logic apart from I/O.** `web/lib.js` has no DOM and no fetch, so it can be unit tested. The 29 tests use fixtures in AT's real response shapes.
+- **Bugs only the live API showed.** `filter[start_hour]=0` returns 400, and a window with no trips returns 404 (treated as "no departures"). AT's service day runs past midnight (times like `24:10`), so in the small hours the app also queries the previous date with `start_hour` = hour + 24 (`tripWindows`). A board shows an error only if every stop request fails.
+- **Occupancy: don't show a number you can't trust.** AT's feed has `occupancy_status` for trains, but a live sample only showed empty or many seats, and during an event a clearly full train read low. So the bars appear on buses only, described as best-effort.
+- **Events from service alerts.** AT has no event field, so events are detected from alert wording and cause (`isEventAlert`, `normaliseEventAlerts`). The limits are listed under AT API calls below: only events that affect bus stops appear, nothing is attached to train lines, and where `active_period` and the text disagree the banner follows `active_period`. The banner collapses to a chip so it can't get in the way, and reopens when a new event arrives.
+- **Security.** A CSP in a `<meta>` tag, because GitHub Pages can't send headers. Every API-derived string goes through `esc()`. The shared `mikeartee.github.io` origin is a known caveat (see Security), limited by the key being read-only with a quota.
+- **Mobile.** The filter pills use `clamp()` sizing and drop their icons before they clip (found on a real phone about 384 CSS px wide). The app re-acquires GPS when it returns to the foreground, because Android can stop `watchPosition` in the background. Icons are original train, bus and ferry pictograms, not English letters.
+- **Testing and delivery.** Unit tests run in CI before every deploy to GitHub Pages, and UI changes were checked in headless Chromium.
+
+### Next
+
+- A small proxy would remove the key requirement. It needs AT's agreement on the quota.
+- Train occupancy, if AT's data improves.
+- Translations. UI strings are hard-coded English; place names would stay as AT gives them.
+
 ## AT API calls
 
 All `GET`, with the key in the `Ocp-Apim-Subscription-Key` header. AT allows calls from any web origin, so the browser calls it directly.
