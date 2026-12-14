@@ -3,6 +3,7 @@ import {
   parseTripUpdates, buildBoard, tripWindows, parseOccupancy, occupancyInfo, hasOccupancy, topDestinations, aucklandNow, fmtDist, fmtClock,
   normaliseEventAlerts, currentEvents, eventsCollapsed, formatEventWhen,
 } from './lib.js';
+import { demoApi, DEMO_POS } from './demo.js';
 
 {
   const $ = s => document.querySelector(s);
@@ -20,7 +21,8 @@ import {
     places: [],
     placeByKey: new Map(),
     routes: new Map(),
-    favs: store.get('at.favs', []), // array of place keys
+    demo: store.get('at.demo', false) === true, // demo mode: built-in sample data, no key, no AT calls
+    favs: store.get(store.get('at.demo', false) === true ? 'at.demofavs' : 'at.favs', []), // array of place keys
     view: location.hash.slice(1) || 'nearby',
     mode: store.get('at.mode', 'all'),
     pos: null,
@@ -30,7 +32,7 @@ import {
     destsLoading: new Set(),
     destsRetryAt: new Map(), // place key -> time before which we won't retry a failed lookup
     memo: new Map(), // in-memory copy of the static cache, used if localStorage is full
-    alerts: store.get('at.alerts', { t: 0, events: [] }), // { t: fetch time ms, events: normalised event alerts }
+    alerts: store.get('at.demo', false) === true ? { t: 0, events: [] } : store.get('at.alerts', { t: 0, events: [] }), // { t: fetch time ms, events: normalised event alerts }
     alertsRetryAt: 0,
     alertsLoading: false,
     evOpen: false,
@@ -41,7 +43,11 @@ import {
   const AT_API = 'https://api.at.govt.nz';
   const ALERTS_TTL = 15 * 60e3; // service alerts: at most one fetch per 15 min
 
+  const active = () => !!(state.key || state.demo); // have something to show: a key, or the demo
+  const favsKey = () => state.demo ? 'at.demofavs' : 'at.favs'; // sample favourites never mix with real ones
+
   async function api(path) {
+    if (state.demo) return demoApi(path); // sample data: never touches the network
     const used = state.key;
     const res = await fetch(AT_API + path, { headers: { Accept: 'application/json', 'Ocp-Apim-Subscription-Key': used } });
     // Ignore a rejection for a key that has since been replaced
@@ -51,6 +57,7 @@ import {
   }
 
   async function cached(key, path, map) {
+    if (state.demo) return ((await api(path)).data || []).map(map); // sample data stays out of the real cache
     const hit = state.memo.get(key) || store.get(key);
     if (hit && Date.now() - hit.at < DAY) return hit.data;
     const json = await api(path);
@@ -158,7 +165,7 @@ import {
     state.dests[key] = { at: Date.now(), list };
     const keys = Object.keys(state.dests);
     if (keys.length > 300) keys.sort((a, b) => state.dests[a].at - state.dests[b].at).slice(0, keys.length - 300).forEach(k => delete state.dests[k]);
-    store.set('at.dests', state.dests);
+    if (!state.demo) store.set('at.dests', state.dests);
     const el = document.querySelector(`.place[data-key="${CSS.escape(key)}"] .to`);
     if (el) el.innerHTML = destsText(key);
   }
@@ -211,7 +218,7 @@ import {
   const dist = p => nearest([p], state.pos.lat, state.pos.lon, { maxM: Infinity })[0].dist;
 
   function render() {
-    if (!state.key) return;
+    if (!active()) return;
     document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === state.view));
     $('#modes').hidden = state.view !== 'nearby';
     $('#searchbar').hidden = state.view !== 'search';
@@ -241,14 +248,14 @@ import {
   // ---------- event banner ----------
   // Events come from AT service alerts (no event field exists; see normaliseEventAlerts). Only normalised events are stored.
   async function loadAlerts() {
-    if (!state.key || document.hidden || state.alertsLoading) return;
+    if (!active() || document.hidden || state.alertsLoading) return;
     const now = Date.now();
     if (now - (state.alerts.t || 0) < ALERTS_TTL || now < state.alertsRetryAt) return;
     state.alertsLoading = true;
     try {
       const json = await api('/realtime/legacy/servicealerts');
       state.alerts = { t: Date.now(), events: normaliseEventAlerts(json, Math.floor(Date.now() / 1000)) };
-      store.set('at.alerts', state.alerts);
+      if (!state.demo) store.set('at.alerts', state.alerts);
     } catch {
       state.alertsRetryAt = Date.now() + RETRY_MS; // keep showing the last good copy, quietly
     } finally { state.alertsLoading = false; }
@@ -259,7 +266,7 @@ import {
     const box = $('#events');
     const nowSec = Math.floor(Date.now() / 1000);
     const evs = currentEvents(state.alerts.events, nowSec);
-    if (!state.key || !evs.length) { box.hidden = true; document.documentElement.style.removeProperty('--ev-h'); return; }
+    if (!active() || !evs.length) { box.hidden = true; document.documentElement.style.removeProperty('--ev-h'); return; }
     const when = e => formatEventWhen(e.start, e.end, nowSec);
     const [first] = evs;
     $('#evtoggle').innerHTML = `<span class="evtag">EVENT</span><span class="evtxt"><strong>${esc(first.title)}</strong>
@@ -318,6 +325,7 @@ import {
     render();
   }
   function locate() {
+    if (state.demo) { demoFix(); return; } // fixed sample position: no permission prompt
     if (!('geolocation' in navigator)) { status('This browser has no location access. Use Search instead.', 'warn'); return; }
     const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 };
     $('#relocate').classList.add('busy');
@@ -326,8 +334,18 @@ import {
     navigator.geolocation.getCurrentPosition(onFix, onFixError, opts);
     watchId = navigator.geolocation.watchPosition(onFix, onFixError, { ...opts, maximumAge: 5000 });
   }
+  function demoFix() {
+    if (watchId != null) { navigator.geolocation?.clearWatch(watchId); watchId = null; }
+    const first = !state.pos;
+    state.locError = '';
+    state.pos = { lat: DEMO_POS.lat, lon: DEMO_POS.lon, acc: 0, at: Date.now() };
+    $('#relocate').classList.remove('busy');
+    showFix();
+    if (first || state.view === 'nearby') render();
+  }
   function showFix() {
     if (!state.pos) return;
+    if (state.demo) { status('Demo location: central Auckland'); return; }
     const secs = Math.round((Date.now() - state.pos.at) / 1000);
     const age = secs < 20 ? 'just now' : secs < 90 ? `${secs} s ago` : `${Math.round(secs / 60)} min ago`;
     status(`Your location: within ${Math.round(state.pos.acc)} m, ${age}`, secs > 120 ? 'warn' : '');
@@ -348,7 +366,7 @@ import {
     }
     if (btn.dataset.act === 'fav' && key) {
       state.favs = state.favs.includes(key) ? state.favs.filter(k => k !== key) : [...state.favs, key];
-      store.set('at.favs', state.favs);
+      store.set(favsKey(), state.favs);
       render();
     }
   });
@@ -381,10 +399,54 @@ import {
     $('#modes').hidden = $('#searchbar').hidden = true;
     $('nav').hidden = true;
     $('#events').hidden = true;
+    setDemoUI();
+  }
+  // Marker and relocate button reflect demo mode
+  function setDemoUI() {
+    $('#demobar').hidden = !state.demo;
+    $('#relocate').disabled = state.demo;
+    $('#relocate').setAttribute('aria-label', state.demo ? 'Location is fixed in demo mode' : 'Update my location');
+  }
+  // Start the demo: sample data only. The saved key (if any) is left alone.
+  function enterDemo() {
+    state.demo = true;
+    store.set('at.demo', true);
+    resetData();
+    state.favs = store.get('at.demofavs', []);
+    state.alerts = { t: 0, events: [] };
+    $('#keygate').hidden = true;
+    $('#app').hidden = false;
+    $('nav').hidden = false;
+    setDemoUI();
+    locate();
+    render();
+    renderEvents();
+    boot();
+  }
+  // Leave the demo and go back to the key screen
+  function exitDemo(msg) {
+    state.demo = false;
+    try { localStorage.removeItem('at.demo'); } catch {}
+    resetData();
+    state.favs = store.get('at.favs', []);
+    state.alerts = store.get('at.alerts', { t: 0, events: [] });
+    for (const k of Object.keys(state.dests)) if (k.startsWith('demo-')) delete state.dests[k];
+    $('#relocate').classList.remove('busy');
+    askForKey(msg);
+  }
+  // Forget everything loaded for the previous data source
+  function resetData() {
+    state.places = []; state.placeByKey = new Map(); state.routes = new Map(); state.pos = null; state.locError = '';
+    state.open = new Set(); state.boards = new Map(); state.destsLoading = new Set(); state.destsRetryAt = new Map();
+    state.evOpen = false; state.alertsRetryAt = 0;
+    if (watchId != null) { navigator.geolocation?.clearWatch(watchId); watchId = null; }
+    status('');
   }
   async function saveKey(value) {
     state.key = value.trim();
     store.set('at.key', state.key);
+    try { localStorage.removeItem('at.demo'); } catch {} // a real key switches the demo off
+    state.demo = false;
     $('#keygate').hidden = true;
     $('#app').hidden = false;
     $('nav').hidden = false;
@@ -403,8 +465,11 @@ import {
     try { localStorage.removeItem('at.key'); localStorage.removeItem('at.apiBase'); } catch {}
     state.key = '';
     $('#cfg').open = false;
-    askForKey('Key removed from this device.');
+    if (state.demo) exitDemo('Left the demo. Paste a key to use real departures.');
+    else askForKey('Key removed from this device.');
   });
+  $('#trydemo').addEventListener('click', enterDemo);
+  $('#exitdemo').addEventListener('click', () => exitDemo());
 
   // live refresh every 30 s while visible
   // Only calls the API while the app is on screen. Locked phone, other app or
@@ -414,18 +479,19 @@ import {
   setInterval(() => { if (!document.hidden) { loadAlerts(); renderEvents(); } }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    if (state.key) { locate(); loadAlerts(); renderEvents(); }
+    if (active()) { locate(); loadAlerts(); renderEvents(); }
     state.open.forEach(k => { if (Date.now() - (state.boards.get(k)?.at || 0) > 30000) refreshBoard(k); });
   });
 
   async function boot() {
     loadAlerts();
     try { await loadStatic(); render(); }
-    catch (e) { if (state.key) status(`Can't reach Auckland Transport right now (${e.message}).`, 'err'); }
+    catch (e) { if (active() && !state.demo) status(`Can't reach Auckland Transport right now (${e.message}).`, 'err'); }
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   try { localStorage.removeItem('at.apiBase'); } catch {}
+  setDemoUI();
   locate();
-  if (state.key) { render(); renderEvents(); boot(); } else askForKey();
+  if (active()) { render(); renderEvents(); boot(); } else askForKey();
 }

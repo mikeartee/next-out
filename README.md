@@ -11,9 +11,12 @@ A phone-first web app for Auckland public transport: finds the stops and station
 - **Search**: by stop name or the stop number on the sign, for when GPS is off.
 - **Events**: a banner above the bottom nav lists events in the next 7 days from AT's service alerts: what, where, and when it starts and ends (NZ time). Tap it to see them all; the cross collapses it to a small Events chip that you can tap to reopen. New events expand it again.
 - **Walk there**: opens walking directions to the stop.
+- **Demo mode**: a "Try the demo" button on the key screen runs the whole app on built-in sample data, with no key and no calls to AT.
 - Installable as a PWA (Add to Home Screen). No server: the app talks to AT directly.
 
 ## Use it
+
+**Try it without a key:** tap **Try the demo** on the setup screen. It runs on built-in sample stops, departures and events (generated around the current time, clearly marked "Demo mode: sample data"), with a fixed location in central Auckland and no calls to AT. The demo is not real: never use it to catch a service. To leave, tap **Exit demo** under the header, or **Remove key from this device** in Settings.
 
 1. Get a free AT API key: sign up at https://dev-portal.at.govt.nz, open **Products**, subscribe to **Public Transport Dev** (covers the GTFS and Realtime APIs), then copy the primary key from **Profile**.
 2. Open the app at https://mikeartee.github.io/next-out on your phone and allow location.
@@ -77,6 +80,7 @@ Quirks the app handles:
 ```
 web/index.html      UI, styles, one-time key screen
 web/app.js          views, geolocation, AT calls, favourites
+web/demo.js         sample data in AT's response shapes, for demo mode
 web/lib.js          pure logic: distance, grouping, realtime merge (unit tested)
 web/sw.js           offline app shell
 test/lib.test.mjs   unit tests, including real AT response shapes
